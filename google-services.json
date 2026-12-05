@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "683766198159",
+    "firebase_url": "https://sirag-live-default-rtdb.firebaseio.com",
+    "project_id": "sirag-live",
+    "storage_bucket": "sirag-live.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:683766198159:android:5464cef35c1f069edea5fa",
+        "android_client_info": {
+          "package_name": "com.sirag.tv"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyATgMAzCzHdb8QAxgVmP1fm5bRO_ppcWqo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
