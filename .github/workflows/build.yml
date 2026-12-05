@@ -56,6 +56,22 @@ jobs:
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
               }
+              signingConfigs {
+                  create("sirag") {
+                      storeFile = file("sirag.keystore")
+                      storePassword = "SiragTV2026"
+                      keyAlias = "sirag"
+                      keyPassword = "SiragTV2026"
+                      storeType = "pkcs12"
+                  }
+              }
+              buildTypes {
+                  getByName("release") {
+                      isMinifyEnabled = false
+                      // التوقيع بالمفتاح الثابت إذا موجود، وإلا بمفتاح الاختبار
+                      signingConfig = if (file("sirag.keystore").exists()) signingConfigs.getByName("sirag") else signingConfigs.getByName("debug")
+                  }
+              }
               kotlinOptions { jvmTarget = "17" }
           }
           dependencies {
@@ -654,9 +670,14 @@ jobs:
         run: |
           mkdir -p app/src/main/assets
           if [ -f index.html ]; then cp index.html app/src/main/assets/index.html; else echo '<html><body style="background:#0a0614;color:#fff;text-align:center;padding-top:40vh"><h3>SIRAG TV</h3><p>تحقق من الإنترنت</p></body></html>' > app/src/main/assets/index.html; fi
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > app/sirag.keystore; echo fixed-key-found; else echo no-key-using-debug-signing; fi
       - name: Build APK
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: SIRAG-TV-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/release/app-release.apk
