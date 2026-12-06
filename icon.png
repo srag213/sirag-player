@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#080d16">
+<title>SIRAG ADMIN</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:'Tajawal',sans-serif;-webkit-tap-highlight-color:transparent}
+body{background:#080d16;color:#fff;padding:14px 14px 40px;min-height:100vh}
+.wrap{max-width:740px;margin:0 auto}
+.header-box{background:linear-gradient(155deg,#14213d,#080d16);border:1px solid rgba(99,102,241,.45);border-radius:18px;padding:16px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 12px 28px rgba(0,0,0,.45)}
+.header-title{font-size:1.25rem;font-weight:900;color:#c4b5fd}
+.header-sub{font-size:.78rem;color:#94a3b8;margin-top:3px}
+.status-pill{padding:5px 11px;border-radius:999px;font-size:.75rem;font-weight:800;background:rgba(99,102,241,.16);border:1px solid rgba(139,92,246,.4);color:#dbeafe;white-space:nowrap}
+.card{background:#0e1726;border:1px solid rgba(99,102,241,.32);border-radius:16px;padding:15px;margin-bottom:14px;box-shadow:0 8px 22px rgba(0,0,0,.35)}
+.card-title{font-size:1.02rem;font-weight:900;color:#c4b5fd;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+@media(max-width:560px){.row{grid-template-columns:1fr}}
+label{display:block;font-size:.78rem;color:#cbd5e1;margin-bottom:4px;font-weight:700}
+input,select{width:100%;padding:10px 12px;border-radius:11px;border:1px solid rgba(99,102,241,.35);background:#060a12;color:#fff;font-size:.9rem;outline:none}
+input:focus,select:focus{border-color:#8b5cf6}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.btn{padding:10px 15px;border:none;border-radius:11px;font-weight:900;font-size:.86rem;cursor:pointer;transition:.18s}
+.btn:active{transform:scale(.97)}
+.btn-primary{background:linear-gradient(135deg,#3b82f6,#7c3aed);color:#fff;box-shadow:0 0 14px rgba(99,102,241,.35)}
+.btn-green{background:#16a34a;color:#fff}
+.btn-blue{background:rgba(59,130,246,.2);border:1px solid rgba(96,165,250,.5);color:#93c5fd}
+.btn-amber{background:rgba(245,158,11,.18);border:1px solid rgba(245,158,11,.45);color:#fde68a}
+.btn-red{background:rgba(239,68,68,.18);border:1px solid rgba(239,68,68,.5);color:#fca5a5}
+.btn-sm{padding:6px 10px;font-size:.76rem;border-radius:8px}
+.list-item{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#080d16;border:1px solid rgba(99,102,241,.22);border-radius:12px;padding:10px 12px;margin-bottom:8px;flex-wrap:wrap}
+.item-actions{display:flex;gap:6px;align-items:center}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.7rem;font-weight:800;background:rgba(99,102,241,.2);color:#dbeafe;margin-left:5px}
+.codes-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:rgba(99,102,241,.16);border:1px solid rgba(139,92,246,.4);padding:5px 11px;border-radius:999px;font-size:.8rem;font-weight:800}
+.chip button{background:none;border:none;color:#fca5a5;font-weight:900;cursor:pointer;font-size:.85rem}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:linear-gradient(135deg,#3b82f6,#7c3aed);color:#fff;padding:10px 18px;border-radius:12px;font-weight:800;font-size:.85rem;z-index:9999;display:none;box-shadow:0 8px 25px rgba(0,0,0,.65)}
+
+/* نافذة تعديل القناة */
+.modal-backdrop{position:fixed;inset:0;background:rgba(4,8,15,.82);backdrop-filter:blur(6px);z-index:10000;display:none;align-items:center;justify-content:center;padding:16px}
+.modal-backdrop.active{display:flex}
+.modal-card{width:100%;max-width:480px;background:#0e1726;border:1px solid rgba(99,102,241,.5);border-radius:18px;padding:18px;box-shadow:0 18px 42px rgba(0,0,0,.7);max-height:90vh;overflow-y:auto}
+.modal-title{font-size:1.05rem;font-weight:900;color:#c4b5fd;margin-bottom:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header-box">
+    <div>
+      <div class="header-title">🛡️ SIRAG ADMIN</div>
+      <div class="header-sub">تحكم كامل في تطبيق SIRAG TV لحظياً</div>
+    </div>
+    <div class="status-pill" id="connStatus">غير متصل</div>
+  </div>
+
+  <!-- تسجيل الدخول والاتصال بقاعدة البيانات -->
+  <div class="card" id="loginCard">
+    <div class="card-title">🔐 دخول الأدمن وربط قاعدة البيانات</div>
+    <div class="row">
+      <div>
+        <label>رابط Firebase Realtime Database</label>
+        <input type="text" id="dbUrl" value="https://sirag-live-default-rtdb.firebaseio.com">
+      </div>
+      <div>
+        <label>رمز دخول الأدمن</label>
+        <input type="password" id="adminPass" placeholder="أدخل رمز الأدمن">
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="connectBtn">دخول وتحميل البيانات</button>
+      <button class="btn btn-green" id="seedBtn">رفع القنوات والإعدادات الافتراضية</button>
+    </div>
+  </div>
+
+  <!-- محتوى لوحة التحكم بعد الدخول -->
+  <div id="panelContent" style="display:none">
+    <!-- إرسال الإشعارات / الشعارات -->
+    <div class="card">
+      <div class="card-title">📢 إرسال إشعار / شعار إلى التطبيق</div>
+      <div class="row">
+        <div>
+          <label>عنوان الإشعار</label>
+          <input type="text" id="notifTitle" placeholder="مثلاً: انطلاق مباراة ريال مدريد">
+        </div>
+        <div>
+          <label>نوع الشعار / التنبيه</label>
+          <select id="notifType">
+            <option value="info">تنبيه عام</option>
+            <option value="live">بث مباشر / مباراة</option>
+            <option value="promo">عرض / خبر جديد</option>
+          </select>
+        </div>
+      </div>
+      <div style="margin-bottom:10px">
+        <label>نص الإشعار أو الشعار</label>
+        <input type="text" id="notifBody" placeholder="اكتب رسالة الإشعار التي ستظهر للمستخدمين...">
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="sendNotifBtn">إرسال الإشعار الآن</button>
+        <button class="btn btn-red" id="clearNotifBtn">مسح آخر إشعار</button>
+      </div>
+      <div id="lastNotifBox" style="margin-top:12px"></div>
+    </div>
+
+    <!-- الإعدادات العامة -->
+    <div class="card">
+      <div class="card-title">⚙️ إعدادات التطبيق والاشتراك</div>
+      <div class="row">
+        <div>
+          <label>حالة قفل الاشتراك</label>
+          <select id="lockEnabled">
+            <option value="false">ملغى (التطبيق مفتوح)</option>
+            <option value="true">مفعّل (يطلب كود اشتراك)</option>
+          </select>
+        </div>
+        <div>
+          <label>وضع الصيانة</label>
+          <select id="maintenanceMode">
+            <option value="false">يعمل طبيعياً</option>
+            <option value="true">صيانة مؤقتة</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>سعر الاشتراك</label>
+          <input type="text" id="subPrice" value="1,000 دينار">
+        </div>
+        <div>
+          <label>مدة الاشتراك (بالأيام)</label>
+          <input type="number" id="subDays" value="30">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>رقم واتساب التواصل (بالصيغة الدولية)</label>
+          <input type="text" id="waNumber" value="9647738242046">
+        </div>
+        <div>
+          <label>رسالة تنبيه أعلى التطبيق (اختياري)</label>
+          <input type="text" id="bannerMsg" placeholder="مثلاً: بث مباشر بدون تقطيع">
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="saveSettingsBtn">حفظ الإعدادات</button>
+        <button class="btn btn-amber" id="lockAdminBtn">قفل لوحة الأدمن</button>
+      </div>
+    </div>
+
+    <!-- إدارة أكواد الاشتراك -->
+    <div class="card">
+      <div class="card-title">🔑 أكواد الاشتراك</div>
+      <div class="row">
+        <div>
+          <label>كود اشتراك جديد</label>
+          <input type="text" id="newCodeInput" placeholder="مثلاً: SIRAG 2026">
+        </div>
+        <div style="display:flex;align-items:flex-end">
+          <button class="btn btn-green" id="addCodeBtn" style="width:100%">إضافة الكود</button>
+        </div>
+      </div>
+      <div class="codes-chips" id="codesList"></div>
+    </div>
+
+    <!-- إضافة قناة -->
+    <div class="card">
+      <div class="card-title">📺 إضافة قناة جديدة</div>
+      <div class="row">
+        <div>
+          <label>اسم القناة</label>
+          <input type="text" id="chName" placeholder="مثلاً: beIN SPORTS 7">
+        </div>
+        <div>
+          <label>القسم الرئيسي</label>
+          <select id="chCat">
+            <option value="sports">رياضة (sports)</option>
+            <option value="movies">أفلام (movies)</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>المجموعة / التصنيف الفرعي</label>
+          <input type="text" id="chGroup" value="🏆 قنوات BEIN SPORT">
+        </div>
+        <div>
+          <label>رابط البث</label>
+          <input type="text" id="chStreamUrl" placeholder="https://... أو رابط البث المباشر">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>المرجع</label>
+          <input type="text" id="chLink" placeholder="مثال: go:section_26">
+        </div>
+        <div>
+          <label>رابط صورة القناة</label>
+          <input type="text" id="chImg" placeholder="https://...">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label>مكان القناة الجديدة</label>
+          <select id="chPlacement">
+            <option value="top">فوق (بداية القائمة)</option>
+            <option value="bottom">تحت (نهاية القائمة)</option>
+            <option value="between">بين القنوات (تحديد رقم الموقع)</option>
+          </select>
+        </div>
+        <div id="chPositionWrap" style="display:none">
+          <label>رقم الموقع بين القنوات (يبدأ من 1)</label>
+          <input type="number" id="chPosition" min="1" placeholder="مثلاً: 2">
+        </div>
+      </div>
+      <button class="btn btn-green" id="addChannelBtn">إضافة القناة الآن</button>
+    </div>
+
+    <!-- قائمة القنوات الحالية -->
+    <div class="card">
+      <div class="card-title">
+        <span>📋 القنوات الحالية (<span id="chCount">0</span>)</span>
+      </div>
+      <div id="channelsList"></div>
+    </div>
+  </div>
+</div>
+
+<!-- مودال تعديل القناة -->
+<div class="modal-backdrop" id="editChannelModal">
+  <div class="modal-card">
+    <div class="modal-title">✏️ تعديل بيانات القناة</div>
+    <input type="hidden" id="editChIndex">
+    <div style="margin-bottom:10px">
+      <label>اسم القناة</label>
+      <input type="text" id="editChName">
+    </div>
+    <div style="margin-bottom:10px">
+      <label>القسم الرئيسي</label>
+      <select id="editChCat">
+        <option value="sports">رياضة (sports)</option>
+        <option value="movies">أفلام (movies)</option>
+      </select>
+    </div>
+    <div style="margin-bottom:10px">
+      <label>المجموعة / التصنيف الفرعي</label>
+      <input type="text" id="editChGroup">
+    </div>
+    <div style="margin-bottom:10px">
+      <label>رابط البث</label>
+      <input type="text" id="editChStreamUrl" placeholder="أدخل رابط البث هنا">
+    </div>
+    <div style="margin-bottom:10px">
+      <label>المرجع</label>
+      <input type="text" id="editChLink" placeholder="مثال: go:section_7">
+    </div>
+    <div style="margin-bottom:10px">
+      <label>رابط صورة القناة</label>
+      <input type="text" id="editChImg" placeholder="https://...">
+    </div>
+    <div class="row" style="margin-bottom:14px">
+      <div>
+        <label>مكان القناة بعد التعديل</label>
+        <select id="editChPlacement">
+          <option value="keep">نفس المكان الحالي</option>
+          <option value="top">فوق (بداية القائمة)</option>
+          <option value="bottom">تحت (نهاية القائمة)</option>
+          <option value="between">بين القنوات (تحديد رقم الموقع)</option>
+        </select>
+      </div>
+      <div id="editChPositionWrap" style="display:none">
+        <label>رقم الموقع بين القنوات (يبدأ من 1)</label>
+        <input type="number" id="editChPosition" min="1" placeholder="مثلاً: 2">
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="saveEditChBtn">حفظ التعديل</button>
+      <button class="btn btn-amber" id="cancelEditChBtn">إلغاء</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const ADMIN_SECRET = 'SIRAG_ADMIN_2026';
+let dbBase = 'https://sirag-live-default-rtdb.firebaseio.com';
+
+let stateData = {
+  settings: {
+    lockEnabled: false,
+    price: '1,000 دينار',
+    days: 30,
+    waNumber: '9647738242046',
+    bannerMsg: '',
+    maintenance: false
+  },
+  notification: null,
+  codes: ['SIRAG', 'SIRAG 5', 'SIRAG 66'],
+  channels: [
+    { id: 'c1', name: 'beIN SPORTS 1', cat: 'sports', group: '🏆 قنوات BEIN SPORT', streamUrl: '', link: 'go:section_7', img: 'https://up6.cc/2026/10/179106509824731.png' },
+    { id: 'c2', name: 'beIN SPORTS 2', cat: 'sports', group: '🏆 قنوات BEIN SPORT', streamUrl: '', link: 'go:section_8', img: 'https://up6.cc/2026/10/179106509824731.png' },
+    { id: 'c3', name: 'beIN SPORTS 3', cat: 'sports', group: '🏆 قنوات BEIN SPORT', streamUrl: '', link: 'go:section_9', img: 'https://up6.cc/2026/10/179106509824731.png' },
+    { id: 'c4', name: 'beIN SPORTS 4', cat: 'sports', group: '🏆 قنوات BEIN SPORT', streamUrl: '', link: 'go:section_14', img: 'https://up6.cc/2026/10/179106509824731.png' },
+    { id: 'c5', name: 'bein Sport 5', cat: 'sports', group: '🏆 قنوات BEIN SPORT', streamUrl: '', link: 'go:section_17', img: 'https://up6.cc/2026/10/179106509824731.png' },
+    { id: 'c6', name: 'bein Sport 6', cat: 'sports', group: '🏆 قنوات BEIN SPORT', streamUrl: '', link: 'go:section_18', img: 'https://up6.cc/2026/10/179106509824731.png' },
+    { id: 'c7', name: 'الكأس 1', cat: 'sports', group: '🏆 قنوات الكأس', streamUrl: '', link: 'go:section_10', img: 'https://up6.cc/2026/10/179310874224961.png' },
+    { id: 'c8', name: 'الكأس 2', cat: 'sports', group: '🏆 قنوات الكأس', streamUrl: '', link: 'go:section_11', img: 'https://up6.cc/2026/10/179310874224961.png' },
+    { id: 'c9', name: 'ألوان 1', cat: 'sports', group: '🎨 قنوات ألوان الرياضية', streamUrl: '', link: 'go:section_1', img: 'https://up6.cc/2026/10/179310874233372.png' },
+    { id: 'c10', name: 'ألوان 2', cat: 'sports', group: '🎨 قنوات ألوان الرياضية', streamUrl: '', link: 'go:section_2', img: 'https://up6.cc/2026/10/179310874233372.png' },
+    { id: 'c11', name: 'ألوان 3', cat: 'sports', group: '🎨 قنوات ألوان الرياضية', streamUrl: '', link: 'go:section_3', img: 'https://up6.cc/2026/10/179310874233372.png' },
+    { id: 'c12', name: 'ألوان 4', cat: 'sports', group: '🎨 قنوات ألوان الرياضية', streamUrl: '', link: 'go:section_21', img: 'https://up6.cc/2026/10/179310874233372.png' },
+    { id: 'c13', name: 'ألوان 5', cat: 'sports', group: '🎨 قنوات ألوان الرياضية', streamUrl: '', link: 'go:section_22', img: 'https://up6.cc/2026/10/179310874233372.png' },
+    { id: 'c14', name: 'ألوان 6', cat: 'sports', group: '🎨 قنوات ألوان الرياضية', streamUrl: '', link: 'go:section_23', img: 'https://up6.cc/2026/10/179310874233372.png' },
+    { id: 'm1', name: 'Bein movie 1', cat: 'movies', group: '🎬 قنوات الأفلام', streamUrl: '', link: 'go:section_15', img: 'https://up6.cc/2026/11/179598002068441.png' },
+    { id: 'm2', name: 'Bein movie 2', cat: 'movies', group: '🎬 قنوات الأفلام', streamUrl: '', link: 'go:section_16', img: 'https://up6.cc/2026/11/179598002068441.png' },
+    { id: 'm3', name: 'DISNEY PLUS', cat: 'movies', group: '🎬 قنوات الأفلام', streamUrl: '', link: 'go:section_19', img: 'https://up6.cc/2026/11/179598015186431.png' },
+    { id: 'm4', name: 'DISNEY PLUS2', cat: 'movies', group: '🎬 قنوات الأفلام', streamUrl: '', link: 'go:section_20', img: 'https://up6.cc/2026/11/179598015186431.png' },
+    { id: 'm5', name: 'BOX OFFICE', cat: 'movies', group: '🎬 قنوات الأفلام', streamUrl: '', link: 'go:section_24', img: 'https://up6.cc/2026/11/179598006050961.png' },
+    { id: 'm6', name: 'BOX OFFICE2', cat: 'movies', group: '🎬 قنوات الأفلام', streamUrl: '', link: 'go:section_25', img: 'https://up6.cc/2026/11/179598006050961.png' },
+    { id: 'm7', name: 'MBC 1', cat: 'movies', group: '📺 قنوات MBC', streamUrl: '', link: 'go:section_4', img: 'https://up6.cc/2026/10/179310874241263.png' },
+    { id: 'm8', name: 'MBCIRAQ', cat: 'movies', group: '📺 قنوات MBC', streamUrl: '', link: 'go:section_5', img: 'https://up6.cc/2026/10/179310888213711.png' },
+    { id: 'm9', name: 'MBC 3', cat: 'movies', group: '📺 قنوات MBC', streamUrl: '', link: 'go:section_6', img: 'https://up6.cc/2026/10/179310874248784.png' }
+  ]
+};
+
+const toastEl = document.getElementById('toast');
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.style.display = 'block';
+  clearTimeout(window._t);
+  window._t = setTimeout(() => toastEl.style.display = 'none', 2300);
+}
+
+try {
+  const savedUrl = localStorage.getItem('sirag_admin_db_url');
+  if (savedUrl) document.getElementById('dbUrl').value = savedUrl;
+} catch (e) {}
+
+async function fbGet() {
+  const res = await fetch(`${dbBase}/sirag_tv.json`, { cache: 'no-store' });
+  if (!res.ok) throw new Error('read error');
+  return await res.json();
+}
+
+async function fbPut(payload) {
+  const res = await fetch(`${dbBase}/sirag_tv.json`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  if (!res.ok) throw new Error('write error');
+}
+
+document.getElementById('chPlacement').addEventListener('change', (e) => {
+  const wrap = document.getElementById('chPositionWrap');
+  wrap.style.display = e.target.value === 'between' ? 'block' : 'none';
+});
+
+document.getElementById('editChPlacement').addEventListener('change', (e) => {
+  const wrap = document.getElementById('editChPositionWrap');
+  wrap.style.display = e.target.value === 'between' ? 'block' : 'none';
+});
+
+function renderNotificationBox() {
+  const box = document.getElementById('lastNotifBox');
+  const n = stateData.notification;
+  if (!n || !n.body) {
+    box.innerHTML = `<div style="font-size:.76rem;color:#94a3b8">لا يوجد إشعار مرسل حالياً.</div>`;
+    return;
+  }
+  box.innerHTML = `
+    <div class="list-item" style="margin-bottom:0">
+      <div>
+        <strong>${n.title || 'إشعار SIRAG TV'}</strong>
+        <span class="badge">${n.type === 'live' ? 'بث مباشر' : n.type === 'promo' ? 'خبر جديد' : 'تنبيه عام'}</span>
+        <div style="font-size:.8rem;color:#cbd5e1;margin-top:3px">${n.body}</div>
+      </div>
+    </div>
+  `;
+}
+
+function renderAll() {
+  const s = stateData.settings || {};
+  document.getElementById('lockEnabled').value = String(!!s.lockEnabled);
+  document.getElementById('maintenanceMode').value = String(!!s.maintenance);
+  document.getElementById('subPrice').value = s.price || '1,000 دينار';
+  document.getElementById('subDays').value = s.days || 30;
+  document.getElementById('waNumber').value = s.waNumber || '9647738242046';
+  document.getElementById('bannerMsg').value = s.bannerMsg || '';
+
+  renderNotificationBox();
+
+  const codes = Array.isArray(stateData.codes) ? stateData.codes : [];
+  document.getElementById('codesList').innerHTML = codes.map((c, idx) => `
+    <span class="chip">${c} <button onclick="removeCode(${idx})">✕</button></span>
+  `).join('');
+
+  const channels = Array.isArray(stateData.channels) ? stateData.channels : [];
+  document.getElementById('chCount').textContent = channels.length;
+  document.getElementById('channelsList').innerHTML = channels.map((ch, idx) => `
+    <div class="list-item">
+      <div>
+        <span class="badge">#${idx + 1}</span>
+        <strong>${ch.name}</strong>
+        <span class="badge">${ch.cat === 'movies' ? 'أفلام' : 'رياضة'}</span>
+        <span class="badge">${ch.group || ''}</span>
+        <div style="font-size:.74rem;color:#94a3b8;margin-top:3px;word-break:break-all">رابط البث: ${ch.streamUrl || '—'}</div>
+        <div style="font-size:.73rem;color:#8b5cf6;margin-top:2px;word-break:break-all">المرجع: ${ch.link || '—'}</div>
+        ${ch.img ? `<div style="font-size:.72rem;color:#64748b;margin-top:2px;word-break:break-all">رابط الصورة: ${ch.img}</div>` : ''}
+      </div>
+      <div class="item-actions">
+        <button class="btn btn-blue btn-sm" onclick="openEditChannel(${idx})">تعديل</button>
+        <button class="btn btn-red btn-sm" onclick="removeChannel(${idx})">حذف</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+document.getElementById('sendNotifBtn').addEventListener('click', async () => {
+  const title = document.getElementById('notifTitle').value.trim() || 'إشعار SIRAG TV';
+  const body = document.getElementById('notifBody').value.trim();
+  const type = document.getElementById('notifType').value;
+  if (!body) return toast('اكتب نص الإشعار أولاً');
+
+  stateData.notification = {
+    id: 'notif_' + Date.now(),
+    title,
+    body,
+    type,
+    sentAt: Date.now()
+  };
+
+  try {
+    await fbPut(stateData);
+    document.getElementById('notifTitle').value = '';
+    document.getElementById('notifBody').value = '';
+    renderNotificationBox();
+    toast('تم إرسال الإشعار إلى التطبيق');
+  } catch (e) {
+    toast('فشل إرسال الإشعار، تحقق من الاتصال');
+  }
+});
+
+document.getElementById('clearNotifBtn').addEventListener('click', async () => {
+  stateData.notification = null;
+  try {
+    await fbPut(stateData);
+    renderNotificationBox();
+    toast('تم مسح الإشعار');
+  } catch (e) {
+    toast('فشل مسح الإشعار');
+  }
+});
+
+window.openEditChannel = function(idx) {
+  const ch = stateData.channels[idx];
+  if (!ch) return;
+  document.getElementById('editChIndex').value = idx;
+  document.getElementById('editChName').value = ch.name || '';
+  document.getElementById('editChCat').value = ch.cat || 'sports';
+  document.getElementById('editChGroup').value = ch.group || '';
+  document.getElementById('editChStreamUrl').value = ch.streamUrl || '';
+  document.getElementById('editChLink').value = ch.link || '';
+  document.getElementById('editChImg').value = ch.img || '';
+  document.getElementById('editChPlacement').value = 'keep';
+  document.getElementById('editChPosition').value = idx + 1;
+  document.getElementById('editChPositionWrap').style.display = 'none';
+  document.getElementById('editChannelModal').classList.add('active');
+};
+
+document.getElementById('cancelEditChBtn').addEventListener('click', () => {
+  document.getElementById('editChannelModal').classList.remove('active');
+});
+
+document.getElementById('saveEditChBtn').addEventListener('click', async () => {
+  const idx = Number(document.getElementById('editChIndex').value);
+  const current = stateData.channels[idx];
+  if (!current) return;
+
+  const name = document.getElementById('editChName').value.trim();
+  const cat = document.getElementById('editChCat').value;
+  const group = document.getElementById('editChGroup').value.trim();
+  const streamUrl = document.getElementById('editChStreamUrl').value.trim();
+  const link = document.getElementById('editChLink').value.trim() || streamUrl;
+  const img = document.getElementById('editChImg').value.trim();
+  const placement = document.getElementById('editChPlacement').value;
+  const posVal = Number(document.getElementById('editChPosition').value);
+
+  if (!name) return toast('أدخل اسم القناة');
+  if (!link && !streamUrl) return toast('أدخل المرجع أو رابط البث');
+
+  const updatedChannel = {
+    ...current,
+    name,
+    cat,
+    group,
+    streamUrl,
+    link,
+    img
+  };
+
+  if (placement === 'keep') {
+    stateData.channels[idx] = updatedChannel;
+  } else {
+    stateData.channels.splice(idx, 1);
+    if (placement === 'top') {
+      stateData.channels.unshift(updatedChannel);
+    } else if (placement === 'between' && posVal >= 1) {
+      const insertIdx = Math.min(Math.max(0, posVal - 1), stateData.channels.length);
+      stateData.channels.splice(insertIdx, 0, updatedChannel);
+    } else {
+      stateData.channels.push(updatedChannel);
+    }
+  }
+
+  try {
+    await fbPut(stateData);
+    document.getElementById('editChannelModal').classList.remove('active');
+    renderAll();
+    toast('تم حفظ تعديل القناة وتحديث موقعها');
+  } catch (e) {
+    toast('فشل حفظ التعديل، تحقق من الاتصال');
+  }
+});
+
+window.removeCode = async function(idx) {
+  stateData.codes.splice(idx, 1);
+  await fbPut(stateData);
+  renderAll();
+  toast('تم حذف الكود');
+};
+
+window.removeChannel = async function(idx) {
+  stateData.channels.splice(idx, 1);
+  await fbPut(stateData);
+  renderAll();
+  toast('تم حذف القناة');
+};
+
+function verifyAuth() {
+  const pass = document.getElementById('adminPass').value.trim();
+  const url = document.getElementById('dbUrl').value.trim().replace(/\/+$/, '');
+  if (pass !== ADMIN_SECRET) {
+    toast('رمز الأدمن غير صحيح');
+    return null;
+  }
+  if (!url) {
+    toast('أدخل رابط قاعدة البيانات');
+    return null;
+  }
+  dbBase = url;
+  try { localStorage.setItem('sirag_admin_db_url', url); } catch (e) {}
+  return url;
+}
+
+document.getElementById('connectBtn').addEventListener('click', async () => {
+  if (!verifyAuth()) return;
+  try {
+    const remote = await fbGet();
+    if (remote) {
+      stateData = {
+        settings: Object.assign({}, stateData.settings, remote.settings || {}),
+        notification: remote.notification || null,
+        codes: Array.isArray(remote.codes) ? remote.codes : stateData.codes,
+        channels: Array.isArray(remote.channels) ? remote.channels : stateData.channels
+      };
+    }
+    document.getElementById('panelContent').style.display = 'block';
+    document.getElementById('connStatus').textContent = 'متصل ✅';
+    renderAll();
+    toast('تم الاتصال وتحميل البيانات');
+  } catch (e) {
+    toast('تأكد من رابط Firebase وقواعد Rules');
+  }
+});
+
+document.getElementById('seedBtn').addEventListener('click', async () => {
+  if (!verifyAuth()) return;
+  try {
+    await fbPut(stateData);
+    document.getElementById('panelContent').style.display = 'block';
+    document.getElementById('connStatus').textContent = 'متصل ✅';
+    renderAll();
+    toast('تم رفع البيانات الافتراضية إلى Firebase');
+  } catch (e) {
+    toast('فشل رفع البيانات، تحقق من Rules');
+  }
+});
+
+document.getElementById('saveSettingsBtn').addEventListener('click', async () => {
+  stateData.settings = {
+    lockEnabled: document.getElementById('lockEnabled').value === 'true',
+    maintenance: document.getElementById('maintenanceMode').value === 'true',
+    price: document.getElementById('subPrice').value.trim() || '1,000 دينار',
+    days: Math.max(1, Number(document.getElementById('subDays').value) || 30),
+    waNumber: document.getElementById('waNumber').value.trim() || '9647738242046',
+    bannerMsg: document.getElementById('bannerMsg').value.trim()
+  };
+  await fbPut(stateData);
+  toast('تم حفظ الإعدادات وتحديث التطبيق');
+});
+
+document.getElementById('addCodeBtn').addEventListener('click', async () => {
+  const val = document.getElementById('newCodeInput').value.trim().toUpperCase();
+  if (!val) return toast('أدخل كوداً أولاً');
+  stateData.codes = stateData.codes || [];
+  if (!stateData.codes.includes(val)) stateData.codes.push(val);
+  document.getElementById('newCodeInput').value = '';
+  await fbPut(stateData);
+  renderAll();
+  toast('تمت إضافة الكود');
+});
+
+document.getElementById('addChannelBtn').addEventListener('click', async () => {
+  const name = document.getElementById('chName').value.trim();
+  const cat = document.getElementById('chCat').value;
+  const group = document.getElementById('chGroup').value.trim();
+  const streamUrl = document.getElementById('chStreamUrl').value.trim();
+  const link = document.getElementById('chLink').value.trim() || streamUrl;
+  const img = document.getElementById('chImg').value.trim();
+  const placement = document.getElementById('chPlacement').value;
+  const posVal = Number(document.getElementById('chPosition').value);
+
+  if (!name || (!link && !streamUrl)) return toast('أدخل اسم القناة والمرجع أو رابط البث');
+  stateData.channels = stateData.channels || [];
+
+  const newChannel = { id: 'ch_' + Date.now(), name, cat, group, streamUrl, link, img };
+
+  if (placement === 'top') {
+    stateData.channels.unshift(newChannel);
+  } else if (placement === 'between' && posVal >= 1) {
+    const insertIdx = Math.min(Math.max(0, posVal - 1), stateData.channels.length);
+    stateData.channels.splice(insertIdx, 0, newChannel);
+  } else {
+    stateData.channels.push(newChannel);
+  }
+
+  document.getElementById('chName').value = '';
+  document.getElementById('chStreamUrl').value = '';
+  document.getElementById('chLink').value = '';
+  document.getElementById('chImg').value = '';
+  document.getElementById('chPosition').value = '';
+
+  await fbPut(stateData);
+  renderAll();
+  toast('تمت إضافة القناة في المكان المحدد');
+});
+
+document.getElementById('lockAdminBtn').addEventListener('click', () => {
+  document.getElementById('panelContent').style.display = 'none';
+  document.getElementById('adminPass').value = '';
+  document.getElementById('connStatus').textContent = 'مغلق';
+  toast('تم قفل لوحة الأدمن');
+});
+</script>
+<!-- إضافة الأدمن: قناة كل مباراة. الصقها قبل وسم </body> بآخر ملف الأدمن (بعد آخر </script>) -->
+<script>
+(function () {
+function init() {
+  // PATCH بدل PUT: حتى ما تنمسح بيانات matchChannels لما تحفظ أي شي ثاني
+  fbPut = async function (payload) {
+    const res = await fetch(`${dbBase}/sirag_tv.json`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error('write error');
+  };
+
+  // نفس دوريات التطبيق (إذا ضفت دوري بـ SIRAG TV ضيفه هنا بنفس الشكل)
+  const LEAGUES = [
+    { id: 'eng.1', name: '🇬🇧 الإنجليزي' },
+    { id: 'esp.1', name: '🇪🇸 الإسباني' }
+  ];
+  const AR = {
+    'manchester united':'مانشستر يونايتد','manchester city':'مانشستر سيتي','arsenal':'آرسنال','aston villa':'أستون فيلا',
+    'bournemouth':'بورنموث','brentford':'برينتفورد','brighton':'برايتون','burnley':'بيرنلي','chelsea':'تشيلسي',
+    'crystal palace':'كريستال بالاس','everton':'إيفرتون','fulham':'فولهام','leeds':'ليدز يونايتد','liverpool':'ليفربول',
+    'newcastle':'نيوكاسل','nottingham':'نوتنغهام فورست','sunderland':'سندرلاند','tottenham':'توتنهام','west ham':'وست هام',
+    'wolverhampton':'وولفرهامبتون','leicester':'ليستر سيتي','southampton':'ساوثهامبتون','ipswich':'إبسويتش',
+    'real madrid':'ريال مدريد','barcelona':'برشلونة','atletico':'أتلتيكو مدريد','athletic':'أتلتيك بلباو',
+    'real sociedad':'ريال سوسييداد','betis':'ريال بيتيس','sevilla':'إشبيلية','valencia':'فالنسيا','villarreal':'فياريال',
+    'celta':'سيلتا فيغو','rayo':'رايو فاليكانو','getafe':'خيتافي','girona':'جيرونا','osasuna':'أوساسونا',
+    'mallorca':'مايوركا','alaves':'ألافيس','espanyol':'إسبانيول','elche':'إلتشي','levante':'ليفانتي',
+    'oviedo':'أوفييدو','las palmas':'لاس بالماس','leganes':'ليغانيس','valladolid':'بلد الوليد'
+  };
+  const norm = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const arName = n => { const k = norm(n); const hit = Object.keys(AR).find(x => k.includes(x)); return hit ? AR[hit] : n; };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const fmtTime = ms => {
+    const d = new Date(ms + 3 * 36e5), h = d.getUTCHours(), m = d.getUTCMinutes();
+    return String(h % 12 || 12).padStart(2, '0') + ':' + String(m).padStart(2, '0') + (h >= 12 ? ' م' : ' ص');
+  };
+
+  let matches = [], mc = {}, loaded = false, busy = false;
+  const chOf = id => { const e = mc['m' + id]; return e ? (typeof e === 'object' ? e.channelId : e) : ''; };
+
+  // الستايل والكارد (يندحشون تلقائياً، ما تحتاج تعدل HTML)
+  const st = document.createElement('style');
+  st.textContent = '.match-sel{width:auto;min-width:150px;max-width:100%;padding:7px 9px;font-size:.8rem}.day-sub{font-size:.8rem;font-weight:900;color:#a5b4fc;margin:10px 0 6px}';
+  document.head.appendChild(st);
+  document.getElementById('panelContent').insertAdjacentHTML('afterbegin', `
+    <div class="card">
+      <div class="card-title"><span>🎯 قناة كل مباراة</span><button class="btn btn-blue btn-sm" id="refreshMatchesBtn">تحديث</button></div>
+      <div style="font-size:.76rem;color:#94a3b8;margin-bottom:10px">الجدول يجي تلقائي، وهنا تختار بس القناة اللي تنفتح عند الضغط على المباراة. «تلقائي» يرجّعها للوضع الافتراضي.</div>
+      <div id="matchesAdminList"></div>
+    </div>`);
+
+  function render() {
+    const box = document.getElementById('matchesAdminList');
+    if (!box || !loaded) return;
+    if (!matches.length) { box.innerHTML = '<div style="font-size:.8rem;color:#94a3b8">لا توجد مباريات اليوم أو غداً.</div>'; return; }
+    const chans = Array.isArray(stateData.channels) ? stateData.channels : [];
+    const row = m => {
+      const cur = chOf(m.id);
+      return `<div class="list-item"><div><span class="badge">${m.league}</span><strong>${esc(m.home)} × ${esc(m.away)}</strong>
+        <div style="font-size:.74rem;color:#94a3b8;margin-top:3px">${fmtTime(m.start)} بتوقيت مكة</div></div>
+        <select class="match-sel" onchange="setMatchChannel('${m.id}', this)"><option value="">⚙️ تلقائي</option>${
+          chans.map(c => `<option value="${esc(c.id)}"${c.id === cur ? ' selected' : ''}>${esc(c.name)}</option>`).join('')
+        }</select></div>`;
+    };
+    const part = (t, arr) => arr.length ? `<div class="day-sub">${t}</div>` + arr.map(row).join('') : '';
+    box.innerHTML = part('📅 اليوم', matches.filter(m => m.day === 0)) + part('📅 غداً', matches.filter(m => m.day === 1));
+  }
+
+  async function load() {
+    if (busy) return;
+    busy = true;
+    const box = document.getElementById('matchesAdminList');
+    box.innerHTML = '<div style="font-size:.8rem;color:#94a3b8">جاري تحميل المباريات...</div>';
+    try {
+      const TZ = 3 * 36e5, DAY = 864e5, day0 = Math.floor((Date.now() + TZ) / DAY) * DAY - TZ;
+      const ymd = ms => new Date(ms + TZ).toISOString().slice(0, 10).replace(/-/g, '');
+      const jobs = [];
+      LEAGUES.forEach(L => [day0 - DAY, day0, day0 + DAY].forEach(t => jobs.push(
+        fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${L.id}/scoreboard?dates=${ymd(t)}`)
+          .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+          .then(j => (j.events || []).map(ev => ({ L, ev })))
+      )));
+      const ok = (await Promise.allSettled(jobs)).filter(r => r.status === 'fulfilled');
+      if (!ok.length) throw new Error('no data');
+      const seen = {}, list = [];
+      ok.forEach(r => r.value.forEach(({ L, ev }) => {
+        if (seen[ev.id]) return;
+        seen[ev.id] = 1;
+        const c = (ev.competitions || [])[0];
+        if (!c) return;
+        const h = c.competitors.find(x => x.homeAway === 'home');
+        const a = c.competitors.find(x => x.homeAway === 'away');
+        if (!h || !a) return;
+        if (/POSTPONED|CANCELED|CANCELLED/.test(((ev.status || {}).type || {}).name || '')) return;
+        const start = Date.parse(ev.date);
+        if (!(start + 9e6 > day0 && start < day0 + 2 * DAY)) return;
+        list.push({ id: ev.id, league: L.name, home: arName(h.team.displayName), away: arName(a.team.displayName),
+                    start, day: start < day0 + DAY ? 0 : 1 });
+      }));
+      list.sort((x, y) => x.start - y.start);
+      matches = list;
+      try {
+        const res = await fetch(`${dbBase}/sirag_tv/matchChannels.json`, { cache: 'no-store' });
+        if (res.ok) mc = (await res.json()) || {};
+      } catch (e) {}
+      loaded = true;
+    } catch (e) {
+      box.innerHTML = '<div style="font-size:.8rem;color:#fca5a5">تعذّر تحميل المباريات، اضغط تحديث.</div>';
+    }
+    busy = false;
+    render();
+  }
+
+  // حفظ القناة المختارة لمباراة: sirag_tv/matchChannels/m<رقم المباراة>
+  window.setMatchChannel = async function (id, sel) {
+    const key = 'm' + id, prev = chOf(id), chId = sel.value, m = matches.find(x => x.id === id);
+    sel.disabled = true;
+    try {
+      const url = `${dbBase}/sirag_tv/matchChannels/${key}.json`;
+      if (chId) {
+        const val = { channelId: chId, label: m ? `${m.home} × ${m.away}` : '', start: m ? m.start : 0 };
+        const res = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(val) });
+        if (!res.ok) throw new Error('write error');
+        mc[key] = val;
+        toast('تم تحديد القناة لهذه المباراة');
+      } else {
+        const res = await fetch(url, { method: 'DELETE' });
+        if (!res.ok) throw new Error('write error');
+        delete mc[key];
+        toast('رجعت المباراة للقناة التلقائية');
+      }
+    } catch (e) {
+      sel.value = prev || '';
+      toast('فشل الحفظ، تحقق من الاتصال');
+    }
+    sel.disabled = false;
+  };
+
+  // يشتغل بعد الدخول الناجح (renderAll تنادى بس بعد الاتصال)
+  const baseRender = renderAll;
+  renderAll = function () {
+    baseRender();
+    if (!loaded && !busy) load(); else render();
+  };
+  document.getElementById('refreshMatchesBtn').addEventListener('click', () => { loaded = false; load(); });
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
+</body>
+</html>
