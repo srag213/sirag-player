@@ -135,7 +135,7 @@ jobs:
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
               <style name="Theme.Sirag" parent="Theme.AppCompat.NoActionBar">
-                  <item name="android:windowBackground">@android:color/black</item>
+                  <item name="android:windowBackground">@color/splash_bg</item>
                   <item name="android:statusBarColor">@android:color/transparent</item>
               </style>
               <style name="Btn">
@@ -534,6 +534,13 @@ jobs:
                   android:id="@+id/web"
                   android:layout_width="match_parent"
                   android:layout_height="match_parent" />
+              <ImageView
+                  android:id="@+id/splash"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:background="@color/splash_bg"
+                  android:scaleType="centerCrop"
+                  android:visibility="gone" />
           </FrameLayout>
           SIRAG_EOF
           mkdir -p app/src/main/res/values
@@ -542,6 +549,7 @@ jobs:
           <resources>
               <color name="ic_bg">#12082A</color>
               <color name="notif_color">#A855F7</color>
+              <color name="splash_bg">#0A0614</color>
           </resources>
           SIRAG_EOF
           mkdir -p app/src/main/res/drawable
@@ -578,7 +586,9 @@ jobs:
           import android.graphics.Color
           import android.net.Uri
           import android.os.Bundle
+          import android.os.SystemClock
           import android.view.View
+          import android.widget.ImageView
           import android.webkit.JavascriptInterface
           import android.webkit.WebResourceError
           import android.webkit.WebResourceRequest
@@ -602,6 +612,9 @@ jobs:
 
               private lateinit var web: WebView
               private var triedAsset = false
+              private lateinit var splash: ImageView
+              private var splashAt = 0L
+              private var splashHidden = false
 
               @SuppressLint("SetJavaScriptEnabled")
               override fun onCreate(savedInstanceState: Bundle?) {
@@ -610,6 +623,14 @@ jobs:
                   window.navigationBarColor = Color.parseColor("#0A0614")
                   setContentView(R.layout.activity_main)
                   web = findViewById(R.id.web)
+                  splash = findViewById(R.id.splash)
+                  val sid = resources.getIdentifier("splash_img", "drawable", packageName)
+                  if (sid != 0) {
+                      splash.setImageResource(sid)
+                      splash.visibility = View.VISIBLE
+                      splashAt = SystemClock.uptimeMillis()
+                      splash.postDelayed({ hideSplash() }, 8000)
+                  }
                   val s = web.settings
                   s.javaScriptEnabled = true
                   s.domStorageEnabled = true
@@ -623,6 +644,10 @@ jobs:
                   web.webViewClient = object : WebViewClient() {
                       override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                           handleUrl(request.url)
+
+                      override fun onPageFinished(view: WebView, url: String) {
+                          hideSplash()
+                      }
 
                       override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                           // إذا ما اشتغل الإنترنت أو الرابط، نفتح النسخة المحفوظة داخل التطبيق
@@ -646,6 +671,16 @@ jobs:
                   ensureChannel(this)
                   askNotificationPermission()
                   subscribePush()
+              }
+
+              // صورة الدخول: تبقى ثانية ونص على الأقل، ثم تختفي بنعومة لما تجهز الصفحة
+              private fun hideSplash() {
+                  if (splashHidden || splash.visibility != View.VISIBLE) return
+                  splashHidden = true
+                  val wait = maxOf(0L, 1500L - (SystemClock.uptimeMillis() - splashAt))
+                  splash.postDelayed({
+                      splash.animate().alpha(0f).setDuration(350).withEndAction { splash.visibility = View.GONE }.start()
+                  }, wait)
               }
 
               private fun handleUrl(u: Uri): Boolean {
@@ -766,10 +801,73 @@ jobs:
               }
           }
           SIRAG_EOF
+          mkdir -p app/src/main/res/values-v31
+          cat > app/src/main/res/values-v31/styles.xml <<'SIRAG_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="Theme.Sirag" parent="Theme.AppCompat.NoActionBar">
+                  <item name="android:windowBackground">@color/splash_bg</item>
+                  <item name="android:statusBarColor">@android:color/transparent</item>
+                  <item name="android:windowSplashScreenBackground">@color/splash_bg</item>
+                  <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_empty</item>
+              </style>
+          </resources>
+          SIRAG_EOF
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/splash_empty.xml <<'SIRAG_EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+              <path android:fillColor="#00000000" android:pathData="M0,0h1v1h-1z" />
+          </vector>
+          SIRAG_EOF
       - name: Bundle offline page
         run: |
           mkdir -p app/src/main/assets
           if [ -f index.html ]; then cp index.html app/src/main/assets/index.html; else echo '<html><body style="background:#0a0614;color:#fff;text-align:center;padding-top:40vh"><h3>SIRAG TV</h3><p>تحقق من الإنترنت</p></body></html>' > app/src/main/assets/index.html; fi
+      - name: Icon and splash images
+        run: |
+          python3 -m pip install pillow -q
+          cat > make_images.py <<'SIRAG_EOF'
+          import os, re
+          from PIL import Image, ImageDraw
+          R = 'app/src/main/res'
+          def corner_color(im):
+              im = im.convert('RGBA'); w, h = im.size
+              px = [im.getpixel(p) for p in [(2, 2), (w - 3, 2), (2, h - 3), (w - 3, h - 3)]]
+              px = [p for p in px if p[3] > 200]
+              return tuple(sum(p[i] for p in px) // len(px) for i in range(3)) if px else (10, 6, 20)
+          def hexc(c): return '#%02X%02X%02X' % c
+          def set_color(name, value):
+              p = R + '/values/colors.xml'; s = open(p, encoding='utf-8').read()
+              s = re.sub(r'(<color name="%s">)[^<]*(</color>)' % name, lambda m: m.group(1) + value + m.group(2), s)
+              open(p, 'w', encoding='utf-8').write(s)
+          if os.path.exists('icon.png'):
+              ic = Image.open('icon.png').convert('RGBA'); bg = corner_color(ic); side = max(ic.size)
+              sq = Image.new('RGBA', (side, side), bg + (255,)); sq.paste(ic, ((side - ic.width) // 2, (side - ic.height) // 2), ic)
+              for d, px in [('mdpi', 48), ('hdpi', 72), ('xhdpi', 96), ('xxhdpi', 144), ('xxxhdpi', 192)]:
+                  os.makedirs(f'{R}/mipmap-{d}', exist_ok=True)
+                  mask = Image.new('L', (px, px), 0); ImageDraw.Draw(mask).rounded_rectangle([0, 0, px - 1, px - 1], radius=int(px * 0.22), fill=255)
+                  out = Image.new('RGBA', (px, px), (0, 0, 0, 0)); out.paste(sq.resize((px, px), Image.LANCZOS), (0, 0), mask); out.save(f'{R}/mipmap-{d}/ic_launcher.png')
+              os.makedirs(f'{R}/drawable-nodpi', exist_ok=True)
+              fg = Image.new('RGBA', (432, 432), (0, 0, 0, 0)); fg.paste(sq.resize((288, 288), Image.LANCZOS), (72, 72)); fg.save(f'{R}/drawable-nodpi/ic_fg_img.png')
+              set_color('ic_bg', hexc(bg))
+              p = f'{R}/mipmap-anydpi-v26/ic_launcher.xml'; s = open(p, encoding='utf-8').read().replace('@drawable/ic_fg"', '@drawable/ic_fg_img"'); open(p, 'w', encoding='utf-8').write(s)
+              if os.path.exists(f'{R}/mipmap-anydpi/ic_launcher.xml'): os.remove(f'{R}/mipmap-anydpi/ic_launcher.xml')
+              print('icon done', hexc(bg))
+          else:
+              print('no icon.png - default icon kept')
+          if os.path.exists('splash.png'):
+              sp = Image.open('splash.png').convert('RGBA'); bg = corner_color(sp)
+              flat = Image.new('RGB', sp.size, bg); flat.paste(sp, (0, 0), sp)
+              if max(flat.size) > 1920:
+                  r = 1920 / max(flat.size); flat = flat.resize((int(flat.width * r), int(flat.height * r)), Image.LANCZOS)
+              os.makedirs(f'{R}/drawable-nodpi', exist_ok=True); flat.save(f'{R}/drawable-nodpi/splash_img.jpg', quality=88)
+              set_color('splash_bg', hexc(bg)); print('splash done', hexc(bg))
+          else:
+              print('no splash.png - no opening image')
+          SIRAG_EOF
+          python3 make_images.py
       - name: Signing key
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
