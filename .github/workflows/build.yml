@@ -827,7 +827,7 @@ jobs:
           if [ -f index.html ]; then cp index.html app/src/main/assets/index.html; else echo '<html><body style="background:#0a0614;color:#fff;text-align:center;padding-top:40vh"><h3>SIRAG TV</h3><p>تحقق من الإنترنت</p></body></html>' > app/src/main/assets/index.html; fi
       - name: Icon and splash images
         run: |
-          python3 -m pip install pillow -q
+          python3 -m pip install --break-system-packages pillow -q || sudo apt-get install -y -q python3-pil || true
           cat > make_images.py <<'SIRAG_EOF'
           import os, re
           from PIL import Image, ImageDraw
@@ -867,7 +867,7 @@ jobs:
           else:
               print('no splash.png - no opening image')
           SIRAG_EOF
-          python3 make_images.py
+          python3 make_images.py || echo images-failed-using-default-icon
       - name: Signing key
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
