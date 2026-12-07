@@ -1310,5 +1310,31 @@ initMatches();
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && sheet && sheet.classList.contains('open')) closeSheet(); });
 })();
 </script>
+<script>
+/* إشعار التحديث: يقارن نسخة التطبيق بآخر نسخة منشورة ويعرض زر التحديث */
+(function () {
+  var N = window.SiragNative; if (!N || !N.versionCode) return;
+  var APK = 'https://github.com/srag213/sirag-player/releases/latest/download/SIRAG-TV.apk', SNOOZE = 'sirag_upd_snooze';
+  function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; }
+  function show(latest) {
+    if (document.getElementById('updBox')) return;
+    var d = document.createElement('div'); d.id = 'updBox';
+    d.style.cssText = 'position:fixed;inset:0;z-index:10300;background:rgba(3,2,12,.78);display:flex;align-items:center;justify-content:center;padding:24px;direction:rtl';
+    d.innerHTML = '<div style="background:#120a26;border:1px solid rgba(168,85,247,.5);border-radius:20px;padding:22px 20px;max-width:340px;width:100%;text-align:center;color:#fff;box-shadow:0 18px 50px rgba(0,0,0,.7)">' +
+      '<div style="font-size:1.15rem;font-weight:900;margin-bottom:8px">🚀 يتوفر تحديث جديد</div>' +
+      '<div style="font-size:.88rem;color:#cbd5e1;line-height:1.8;margin-bottom:16px">حدّث التطبيق حتى تحصل على آخر الميزات والتحسينات.</div>' +
+      '<button id="updGo" style="width:100%;padding:12px;border:0;border-radius:12px;background:#a855f7;color:#fff;font-weight:900;font-size:.95rem;margin-bottom:8px">تحديث الآن</button>' +
+      '<button id="updLater" style="width:100%;padding:10px;border:0;border-radius:12px;background:transparent;color:#94a3b8;font-weight:800;font-size:.85rem">لاحقاً</button></div>';
+    document.body.appendChild(d);
+    document.getElementById('updGo').onclick = function () { window.location.href = APK; };
+    document.getElementById('updLater').onclick = function () { ls(SNOOZE, String(Date.now())); d.remove(); };
+  }
+  if (Date.now() - (+ls(SNOOZE) || 0) < 6 * 3600 * 1000) return;
+  var cur = +N.versionCode();
+  fetch('https://api.github.com/repos/srag213/sirag-player/releases/latest').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    var m = j && /versionCode:\s*(\d+)/.exec(j.body || ''); if (m && +m[1] > cur) show(+m[1]);
+  }).catch(function () {});
+})();
+</script>
 </body>
 </html>
