@@ -210,7 +210,7 @@ jobs:
                       android:textColor="#FFFFFF"
                       android:textSize="16sp"
                       android:textStyle="bold" />
-                  <TextView style="@style/Btn" android:background="@drawable/bg_live" android:text="● مباشر" />
+                  <TextView android:id="@+id/liveBadge" style="@style/Btn" android:background="@drawable/bg_live" android:text="● مباشر" />
                   <TextView android:id="@+id/btnQuality" style="@style/Btn" android:text="الجودة" />
                   <TextView android:id="@+id/btnAspect" style="@style/Btn" android:text="الشاشة" />
                   <TextView android:id="@+id/btnPip" style="@style/Btn" android:text="صورة" />
@@ -390,6 +390,8 @@ jobs:
                   val d = i?.data
                   url = i?.getStringExtra("url") ?: d?.getQueryParameter("url") ?: ""
                   titleTv.text = i?.getStringExtra("title") ?: d?.getQueryParameter("title") ?: ""
+                  // الأفلام والمسلسلات ما تظهر عليها شارة مباشر
+                  findViewById<View>(R.id.liveBadge).visibility = if (i?.getBooleanExtra("live", true) == false) View.GONE else View.VISIBLE
               }
 
               private fun begin() {
@@ -721,6 +723,18 @@ jobs:
                               Intent(this@MainActivity, PlayerActivity::class.java)
                                   .putExtra("url", url)
                                   .putExtra("title", title)
+                          )
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun playVod(url: String, title: String) {
+                      runOnUiThread {
+                          startActivity(
+                              Intent(this@MainActivity, PlayerActivity::class.java)
+                                  .putExtra("url", url)
+                                  .putExtra("title", title)
+                                  .putExtra("live", false)
                           )
                       }
                   }
