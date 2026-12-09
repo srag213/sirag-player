@@ -107,6 +107,7 @@ jobs:
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
               <application
+                  android:name=".SiragApp"
                   android:allowBackup="false"
                   android:icon="@mipmap/ic_launcher"
                   android:label="SIRAG TV"
@@ -377,9 +378,7 @@ jobs:
                   findViewById<View>(R.id.btnQuality).setOnClickListener {
                       player?.let { TrackSelectionDialogBuilder(this, "الجودة", it, C.TRACK_TYPE_VIDEO).build().show() }
                   }
-                  findViewById<View>(R.id.btnAudio).setOnClickListener {
-                      player?.let { TrackSelectionDialogBuilder(this, "الصوت", it, C.TRACK_TYPE_AUDIO).build().show() }
-                  }
+                  findViewById<View>(R.id.btnAudio).setOnClickListener { audioMenu() }
                   findViewById<View>(R.id.btnAspect).setOnClickListener {
                       resize = (resize + 1) % modes.size
                       pv.resizeMode = modes[resize]
@@ -434,8 +433,9 @@ jobs:
                           DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
                               DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
                       )
+                  if (ffmpegOn()) getSharedPreferences("sirag", MODE_PRIVATE).edit().putBoolean("ffmpeg_trial", true).commit()
                   val renderers = DefaultRenderersFactory(this)
-                      .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+                      .setExtensionRendererMode(DefaultRenderersFactory.if (ffmpegOn()) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
                   val p = ExoPlayer.Builder(this, renderers)
                       .setMediaSourceFactory(DefaultMediaSourceFactory(http, extractors))
                       .build()
@@ -546,6 +546,28 @@ jobs:
                   release()
               }
 
+              private fun ffmpegOn(): Boolean = getSharedPreferences("sirag", MODE_PRIVATE).getBoolean("ffmpeg", false)
+
+              private fun audioMenu() {
+                  val on = ffmpegOn()
+                  androidx.appcompat.app.AlertDialog.Builder(this)
+                      .setItems(arrayOf("اختيار مسار الصوت", "مفكّك FFmpeg: " + (if (on) "مفعّل ✅" else "معطّل"))) { _, i ->
+                          if (i == 0) {
+                              player?.let { TrackSelectionDialogBuilder(this, "الصوت", it, C.TRACK_TYPE_AUDIO).build().show() }
+                          } else {
+                              getSharedPreferences("sirag", MODE_PRIVATE).edit().putBoolean("ffmpeg", !on).commit()
+                              Toast.makeText(this, if (!on) "تم تفعيل مفكّك FFmpeg" else "تم إيقاف مفكّك FFmpeg", Toast.LENGTH_SHORT).show()
+                              startPlayer()
+                          }
+                      }
+                      .show()
+              }
+
+              override fun onDestroy() {
+                  getSharedPreferences("sirag", MODE_PRIVATE).edit().putBoolean("ffmpeg_trial", false).apply()
+                  super.onDestroy()
+              }
+
               private fun release() {
                   handler.removeCallbacksAndMessages(null)
                   pv.player = null
@@ -613,6 +635,13 @@ jobs:
           package com.sirag.tv
 
           import android.annotation.SuppressLint
+          import android.app.ActivityManager
+          import android.app.ApplicationExitInfo
+          import android.content.ClipData
+          import android.content.ClipboardManager
+          import android.content.Context
+          import androidx.appcompat.app.AlertDialog
+          import java.io.File
           import android.content.Intent
           import android.graphics.Color
           import android.net.Uri
@@ -703,6 +732,7 @@ jobs:
                   ensureChannel(this)
                   askNotificationPermission()
                   subscribePush()
+                  checkLastCrash()
               }
 
               // صورة الدخول: تبقى ثانية ونص على الأقل، ثم تختفي بنعومة لما تجهز الصفحة
@@ -749,6 +779,47 @@ jobs:
                       FirebaseMessaging.getInstance().subscribeToTopic("all")
                   } catch (e: Exception) {
                   }
+              }
+
+              // إذا التطبيق انغلق بالمرة الماضية، يعرض السبب مع زر نسخ
+              private fun checkLastCrash() {
+                  val prefs = getSharedPreferences("sirag", Context.MODE_PRIVATE)
+                  var text = ""
+                  val f = File(filesDir, "crash.txt")
+                  if (f.exists()) {
+                      text = f.readText().take(3000)
+                      f.delete()
+                  } else if (Build.VERSION.SDK_INT >= 30) {
+                      try {
+                          val am = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                          val r = am.getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull()
+                          if (r != null && r.timestamp > prefs.getLong("crash_ts", 0L) &&
+                              (r.reason == ApplicationExitInfo.REASON_CRASH || r.reason == ApplicationExitInfo.REASON_CRASH_NATIVE)
+                          ) {
+                              val kind = if (r.reason == ApplicationExitInfo.REASON_CRASH_NATIVE) "انهيار أصلي (native)" else "انهيار"
+                              text = "سبب الإغلاق: " + kind + "\n" + (r.description ?: "")
+                          }
+                          if (r != null) prefs.edit().putLong("crash_ts", r.timestamp).apply()
+                      } catch (e: Exception) {
+                      }
+                  }
+                  if (prefs.getBoolean("ffmpeg_trial", false)) {
+                      prefs.edit().putBoolean("ffmpeg", false).putBoolean("ffmpeg_trial", false).apply()
+                      text = "تم إيقاف مفكّك FFmpeg تلقائياً لأن التطبيق انغلق وهو شغّال.\n" + text
+                  }
+                  if (text.isNotBlank()) showCrash(text)
+              }
+
+              private fun showCrash(text: String) {
+                  AlertDialog.Builder(this)
+                      .setTitle("تقرير خطأ")
+                      .setMessage(text)
+                      .setPositiveButton("نسخ") { _, _ ->
+                          val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                          cm.setPrimaryClip(ClipData.newPlainText("crash", text))
+                      }
+                      .setNegativeButton("إغلاق", null)
+                      .show()
               }
 
               inner class Bridge {
@@ -873,6 +944,29 @@ jobs:
               android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
               <path android:fillColor="#00000000" android:pathData="M0,0h1v1h-1z" />
           </vector>
+          SIRAG_EOF
+          mkdir -p app/src/main/java/com/sirag/tv
+          cat > app/src/main/java/com/sirag/tv/SiragApp.kt <<'SIRAG_EOF'
+          package com.sirag.tv
+
+          import android.app.Application
+          import android.util.Log
+          import java.io.File
+
+          // يحفظ سبب أي انهيار حتى يظهر لك بالمرة الجاية وتكدر تنسخه وترسله
+          class SiragApp : Application() {
+              override fun onCreate() {
+                  super.onCreate()
+                  val previous = Thread.getDefaultUncaughtExceptionHandler()
+                  Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+                      try {
+                          File(filesDir, "crash.txt").writeText(Log.getStackTraceString(error))
+                      } catch (e: Throwable) {
+                      }
+                      previous?.uncaughtException(thread, error)
+                  }
+              }
+          }
           SIRAG_EOF
       - name: Bundle offline page
         run: |
