@@ -63,6 +63,7 @@ jobs:
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
+                  isCoreLibraryDesugaringEnabled = true
               }
               signingConfigs {
                   create("sirag") {
@@ -89,6 +90,9 @@ jobs:
               implementation("androidx.media3:media3-exoplayer-dash:1.3.1")
               implementation("androidx.media3:media3-ui:1.3.1")
               implementation("com.google.firebase:firebase-messaging:23.4.1")
+              // مفكّك صوت FFmpeg: يشغّل AC3 وE-AC3 وMP2 وDTS اللي ما يدعمها الجوال لحاله
+              implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.3.1+1")
+              coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
           }
 
           // الإشعارات تشتغل إذا موجود ملف google-services.json
@@ -103,6 +107,7 @@ jobs:
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
               <application
+                  android:allowBackup="false"
                   android:icon="@mipmap/ic_launcher"
                   android:label="SIRAG TV"
                   android:supportsRtl="true"
@@ -219,6 +224,7 @@ jobs:
                       android:textStyle="bold" />
                   <TextView android:id="@+id/liveBadge" style="@style/Btn" android:background="@drawable/bg_live" android:text="● مباشر" />
                   <TextView android:id="@+id/btnQuality" style="@style/Btn" android:text="الجودة" />
+                  <TextView android:id="@+id/btnAudio" style="@style/Btn" android:text="الصوت" />
                   <TextView android:id="@+id/btnAspect" style="@style/Btn" android:text="الشاشة" />
                   <TextView android:id="@+id/btnPip" style="@style/Btn" android:text="صورة" />
                   <TextView android:id="@+id/btnLock" style="@style/Btn" android:text="قفل" />
@@ -313,6 +319,8 @@ jobs:
           import androidx.media3.common.MimeTypes
           import androidx.media3.common.PlaybackException
           import androidx.media3.common.Player
+          import androidx.media3.common.Tracks
+          import androidx.media3.exoplayer.DefaultRenderersFactory
           import androidx.media3.common.util.UnstableApi
           import androidx.media3.datasource.DefaultHttpDataSource
           import androidx.media3.exoplayer.ExoPlayer
@@ -369,6 +377,9 @@ jobs:
                   findViewById<View>(R.id.btnQuality).setOnClickListener {
                       player?.let { TrackSelectionDialogBuilder(this, "الجودة", it, C.TRACK_TYPE_VIDEO).build().show() }
                   }
+                  findViewById<View>(R.id.btnAudio).setOnClickListener {
+                      player?.let { TrackSelectionDialogBuilder(this, "الصوت", it, C.TRACK_TYPE_AUDIO).build().show() }
+                  }
                   findViewById<View>(R.id.btnAspect).setOnClickListener {
                       resize = (resize + 1) % modes.size
                       pv.resizeMode = modes[resize]
@@ -423,7 +434,9 @@ jobs:
                           DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
                               DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
                       )
-                  val p = ExoPlayer.Builder(this)
+                  val renderers = DefaultRenderersFactory(this)
+                      .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+                  val p = ExoPlayer.Builder(this, renderers)
                       .setMediaSourceFactory(DefaultMediaSourceFactory(http, extractors))
                       .build()
                   p.addListener(listener)
@@ -447,6 +460,15 @@ jobs:
               }
 
               private val listener = object : Player.Listener {
+                  // إذا الجوال ما كدر يفك صيغة الصوت، يطلع اسم الصيغة حتى نعرف السبب
+                  override fun onTracksChanged(tracks: Tracks) {
+                      val audio = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                      if (audio.isNotEmpty() && audio.none { it.isSupported }) {
+                          val codec = audio[0].getTrackFormat(0).sampleMimeType ?: "?"
+                          Toast.makeText(this@PlayerActivity, "الصوت غير مدعوم بهذا الجهاز: $codec", Toast.LENGTH_LONG).show()
+                      }
+                  }
+
                   override fun onIsPlayingChanged(isPlaying: Boolean) {
                       if (isPlaying) { retries = 0; hideStatus() }
                   }
@@ -645,7 +667,8 @@ jobs:
                   s.domStorageEnabled = true
                   s.mediaPlaybackRequiresUserGesture = false
                   s.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                  s.allowFileAccess = true
+                  s.allowFileAccess = false
+                  s.allowContentAccess = false
                   s.setSupportZoom(false)
                   s.userAgentString = s.userAgentString + " SIRAGTV/1.0"
                   web.overScrollMode = View.OVER_SCROLL_NEVER
