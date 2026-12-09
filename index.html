@@ -747,7 +747,8 @@ document.getElementById('accLogoutBtn').addEventListener('click', () => {
    ===================================================== */
 const LEAGUES = [
   { id:'eng.1', name:'🇬🇧 الدوري الإنجليزي الممتاز', channel:'beIN SPORTS', link:'#sportsChannelsBlock' },
-  { id:'esp.1', name:'🇪🇸 الدوري الإسباني',          channel:'beIN SPORTS', link:'#sportsChannelsBlock' }
+  { id:'esp.1', name:'🇪🇸 الدوري الإسباني',          channel:'beIN SPORTS', link:'#sportsChannelsBlock' },
+  { id:'uefa.champions', name:'🏆 دوري أبطال أوروبا', channel:'beIN SPORTS', link:'#sportsChannelsBlock' }
 ];
 const CHANNEL_OVERRIDES = [
   { team:'فالنسيا',     date:'2026-11-29', channel:'beIN SPORTS 3', link:'go:section_9' },
@@ -772,7 +773,7 @@ const CHANNEL_OVERRIDES = [
   { team:'مانشستر سيتي', date:'2026-11-29', channel:'beIN SPORTS 1', link:'go:section_7' }
 ];
 
-const AR = {
+const AR = {'bayern':'بايرن ميونخ','paris saint':'باريس سان جيرمان','inter milan':'إنتر ميلان','ac milan':'ميلان','juventus':'يوفنتوس','napoli':'نابولي','atalanta':'أتالانتا','bologna':'بولونيا','dortmund':'بوروسيا دورتموند','leverkusen':'باير ليفركوزن','leipzig':'لايبزيغ','stuttgart':'شتوتغارت','frankfurt':'آينتراخت فرانكفورت','benfica':'بنفيكا','porto':'بورتو','sporting':'سبورتينغ لشبونة','celtic':'سيلتيك','ajax':'أياكس','psv':'آيندهوفن','feyenoord':'فينورد','brugge':'كلوب بروج','shakhtar':'شاختار دونيتسك','salzburg':'سالزبورغ','marseille':'مارسيليا','monaco':'موناكو','lille':'ليل','galatasaray':'غلطة سراي','fenerbahce':'فنربخشة','olympiacos':'أولمبياكوس','slavia':'سلافيا براغ','zagreb':'دينامو زغرب','young boys':'يونغ بويز','sparta':'سبارتا براغ','qarabag':'قره باغ','copenhagen':'كوبنهاغن','bodo':'بودو غليمت','pafos':'بافوس','kairat':'كايرات','union saint':'يونيون سان جيلواز','sturm':'شتورم غراتس','red star':'النجم الأحمر','girona':'جيرونا',
   'manchester united':'مانشستر يونايتد','manchester city':'مانشستر سيتي','arsenal':'آرسنال','aston villa':'أستون فيلا',
   'bournemouth':'بورنموث','brentford':'برينتفورد','brighton':'برايتون','burnley':'بيرنلي','chelsea':'تشيلسي',
   'crystal palace':'كريستال بالاس','everton':'إيفرتون','fulham':'فولهام','leeds':'ليدز يونايتد','liverpool':'ليفربول',
