@@ -434,8 +434,13 @@ jobs:
                               DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
                       )
                   if (ffmpegOn()) getSharedPreferences("sirag", MODE_PRIVATE).edit().putBoolean("ffmpeg_trial", true).commit()
+                  val rendererMode = if (ffmpegOn()) {
+                      DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
+                  } else {
+                      DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF
+                  }
                   val renderers = DefaultRenderersFactory(this)
-                      .setExtensionRendererMode(DefaultRenderersFactory.if (ffmpegOn()) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+                      .setExtensionRendererMode(rendererMode)
                   val p = ExoPlayer.Builder(this, renderers)
                       .setMediaSourceFactory(DefaultMediaSourceFactory(http, extractors))
                       .build()
