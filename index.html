@@ -479,6 +479,38 @@ const DEFAULT_REMOTE = {
 
 let appConfig = JSON.parse(JSON.stringify(DEFAULT_REMOTE));
 
+/* ===== إحصائيات المستخدمين والاتصال المباشر ===== */
+const ANALYTICS_DEVICE_KEY = 'sirag_analytics_device_v1';
+function analyticsDeviceId() {
+  try {
+    let id = localStorage.getItem(ANALYTICS_DEVICE_KEY);
+    if (!id) {
+      id = 'dev_' + (window.crypto && crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : (Date.now().toString(36) + Math.random().toString(36).slice(2)));
+      localStorage.setItem(ANALYTICS_DEVICE_KEY, id);
+    }
+    return id;
+  } catch (e) { return 'session_' + Date.now().toString(36); }
+}
+const analyticsId = analyticsDeviceId();
+function sendAnalyticsPresence() {
+  const now = Date.now();
+  const isNativeApp = !!(window.SiragNative || window.Android || window.AndroidBridge);
+  const platform = /iPhone|iPad|iPod/i.test(navigator.userAgent) ? 'ios' : (/Android/i.test(navigator.userAgent) ? 'android' : 'web');
+  const base = `${FIREBASE_DB_URL}/sirag_tv/analytics`;
+  let firstSeen = 0;
+  try {
+    firstSeen = Number(localStorage.getItem('sirag_analytics_first_seen') || 0);
+    if (!firstSeen) { firstSeen = now; localStorage.setItem('sirag_analytics_first_seen', String(firstSeen)); }
+  } catch (e) { firstSeen = now; }
+  fetch(`${base}/users/${analyticsId}.json`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ firstSeen, lastSeen: now, platform, isApp: isNativeApp }) }).catch(() => {});
+  fetch(`${base}/presence/${analyticsId}.json`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(now) }).catch(() => {});
+}
+sendAnalyticsPresence();
+setInterval(sendAnalyticsPresence, 25000);
+window.addEventListener('pagehide', function () {
+  fetch(`${FIREBASE_DB_URL}/sirag_tv/analytics/presence/${analyticsId}.json`, { method: 'PUT', body: '0', keepalive: true }).catch(() => {});
+});
+
 function renderChannelsFromConfig() {
   const channels = Array.isArray(appConfig.channels) && appConfig.channels.length
     ? appConfig.channels
@@ -531,14 +563,28 @@ function saveAccountName(name) {
   } catch (e) {}
   refreshAccountUI();
 }
+function codeRecord(code) {
+  const clean = normCode(code);
+  return (appConfig.codes || DEFAULT_REMOTE.codes).find(item =>
+    normCode(item && typeof item === 'object' ? item.code : item) === clean
+  ) || null;
+}
+function codeValue(item) {
+  return item && typeof item === 'object' ? normCode(item.code) : normCode(item);
+}
 function readSession() {
-  const allowed = new Set((appConfig.codes || DEFAULT_REMOTE.codes).map(normCode));
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const data = JSON.parse(raw);
     if (!data || !data.code || !data.expiresAt) return null;
-    if (!allowed.has(normCode(data.code))) return null;
+    const record = codeRecord(data.code);
+    if (!record) return null;
+    if (record && typeof record === 'object') {
+      if (record.status === 'expired') return null;
+      if (record.expiresAt && Date.now() >= Number(record.expiresAt)) return null;
+      if (record.expiresAt && Number(record.expiresAt) !== Number(data.expiresAt)) return null;
+    }
     if (Date.now() >= Number(data.expiresAt)) return null;
     return data;
   } catch (e) { return null; }
@@ -674,27 +720,76 @@ document.getElementById('openSubContactBtn').addEventListener('click', () => {
 document.getElementById('closeSubContactBtn').addEventListener('click', () => {
   document.getElementById('subContactModal').classList.remove('active');
 });
-document.getElementById('subUnlockBtn').addEventListener('click', () => {
+document.getElementById('subUnlockBtn').addEventListener('click', async () => {
   const input = document.getElementById('subCodeInput');
   const msg = document.getElementById('subLockMsg');
   const clean = normCode(input.value);
-  const allowed = new Set((appConfig.codes || DEFAULT_REMOTE.codes).map(normCode));
   if (!clean) {
     msg.className = 'lock-msg err';
     msg.textContent = 'يرجى إدخال كود الاشتراك أولاً.';
     return;
   }
-  if (!allowed.has(clean)) {
+
+  const codes = appConfig.codes || DEFAULT_REMOTE.codes;
+  const record = codeRecord(clean);
+  if (!record) {
     msg.className = 'lock-msg err';
     msg.textContent = 'كود الاشتراك غير صحيح.';
     return;
   }
+
+  const now = Date.now();
+  let activatedAt = now;
+  let expiresAt = 0;
+  let durationDays = Math.max(1, Number((appConfig.settings && appConfig.settings.days) || 30));
+  const codeIndex = codes.findIndex(item => codeValue(item) === clean);
+
+  if (record && typeof record === 'object') {
+    durationDays = Math.max(1, Number(record.durationDays || durationDays));
+    if (record.status === 'expired' || (record.expiresAt && now >= Number(record.expiresAt))) {
+      msg.className = 'lock-msg err';
+      msg.textContent = 'انتهت صلاحية هذا الكود ولا يمكن استخدامه مرة أخرى.';
+      return;
+    }
+    if (record.activatedAt && record.expiresAt) {
+      activatedAt = Number(record.activatedAt);
+      expiresAt = Number(record.expiresAt);
+    } else {
+      expiresAt = now + durationDays * 864e5;
+      record.activatedAt = activatedAt;
+      record.expiresAt = expiresAt;
+      record.status = 'active';
+      if (codeIndex >= 0) {
+        try {
+          const saveCode = await fetch(`${FIREBASE_DB_URL}/sirag_tv/codes/${codeIndex}.json`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ activatedAt, expiresAt, status: 'active' })
+          });
+          if (!saveCode.ok) throw new Error('تعذر حفظ تفعيل الكود');
+        } catch (e) {
+          msg.className = 'lock-msg err';
+          msg.textContent = 'تعذر تثبيت تفعيل الكود حالياً. تحقق من الاتصال وحاول مجدداً.';
+          return;
+        }
+      }
+    }
+  } else {
+    expiresAt = now + durationDays * 864e5;
+  }
+
+  if (now >= expiresAt) {
+    if (record && typeof record === 'object') record.status = 'expired';
+    msg.className = 'lock-msg err';
+    msg.textContent = 'انتهت صلاحية هذا الكود ولا يمكن استخدامه مرة أخرى.';
+    return;
+  }
+
   const nameVal = document.getElementById('accNameLockInput').value.trim();
   if (nameVal) saveAccountName(nameVal);
-  const days = Math.max(1, Number((appConfig.settings && appConfig.settings.days) || 30));
-  const now = Date.now();
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ code: clean, activatedAt: now, expiresAt: now + days * 864e5 }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ code: clean, activatedAt, expiresAt }));
+    localStorage.setItem(REMOTE_CACHE_KEY, JSON.stringify(appConfig));
   } catch (e) {}
   msg.className = 'lock-msg ok';
   msg.textContent = 'تم تفعيل الاشتراك بنجاح!';
@@ -788,7 +883,19 @@ const AR = {'bayern':'بايرن ميونخ','paris saint':'باريس سان ج
 const norm = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const arName = n => { const k = norm(n); const hit = Object.keys(AR).find(x => k.includes(x)); return hit ? AR[hit] : n; };
 
-const MATCH_BG = 'https://up6.cc/2026/10/179315385430191.png';
+let MATCH_BG = 'https://up6.cc/2026/10/179315385430191.png';
+async function syncMatchBackground() {
+  try {
+    const r = await fetch(`${FIREBASE_DB_URL}/sirag_tv/matchBackground.json`, { cache: 'no-store' });
+    if (!r.ok) return;
+    const value = await r.json();
+    const imageUrl = typeof value === 'string' ? value : (value && (value.image || value.url || value.dataUrl));
+    if (imageUrl && typeof imageUrl === 'string') {
+      MATCH_BG = imageUrl;
+      document.querySelectorAll('.match-bg-image').forEach(img => { img.src = MATCH_BG; });
+    }
+  } catch (e) {}
+}
 const fmtTime = ms => {
   const d = new Date(ms + 3 * 36e5), h = d.getUTCHours(), m = d.getUTCMinutes();
   return String(h % 12 || 12).padStart(2, '0') + ':' + String(m).padStart(2, '0') + (h >= 12 ? ' م' : ' ص');
@@ -1120,7 +1227,9 @@ setInterval(updateMatchStatuses, 1000);
 })();
 
 syncAdminConfig();
+syncMatchBackground();
 setInterval(syncAdminConfig, 30000);
+setInterval(syncMatchBackground, 60000);
 initMatches();
 </script>
 <script>
