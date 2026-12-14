@@ -9,4 +9,53 @@ h1{font-size:1.5rem;margin-bottom:8px}p.sub{color:#b9a8d9;line-height:1.8;margin
 <body><div class="wrap"><img class="logo" src="icon.png" alt="SIRAG TV"><h1>SIRAG TV</h1><p class="sub">مباريات وقنوات وأفلام ومسلسلات بمكان واحد</p>
 <a class="btn" href="https://github.com/srag213/sirag-player/releases/latest/download/SIRAG-TV.apk">⬇ تحميل التطبيق (أندرويد)</a>
 <div class="steps"><h2>طريقة التثبيت</h2><ol><li>اضغط زر التحميل، وإذا ظهرت رسالة أن الملف قد يضر جهازك اضغط «تنزيل على أي حال».</li><li>افتح الملف بعد ما ينزل.</li><li>إذا طلب الجوال السماح بالتثبيت من هذا المصدر، اضغط «الإعدادات» وفعّل «السماح من هذا المصدر» ثم ارجع.</li><li>إذا ظهر تنبيه Play Protect اضغط «تثبيت على أي حال».</li><li>افتح التطبيق واستمتع بالمشاهدة.</li></ol>
-<p class="note">التحديثات تظهر داخل التطبيق نفسه، وتثبّتها فوق النسخة القديمة بدون حذف.</p></div></div></body></html>
+<p class="note">التحديثات تظهر داخل التطبيق نفسه، وتثبّتها فوق النسخة القديمة بدون حذف.</p></div></div>
+<script>
+(function () {
+  var link = document.querySelector('.btn');
+  if (!link) return;
+  var busy = false;
+  link.addEventListener('click', function (event) {
+    if (busy) return;
+    event.preventDefault();
+    busy = true;
+    var target = link.href;
+    var key = 'sirag_download_device_v1';
+    var id;
+    try {
+      id = localStorage.getItem(key);
+      if (!id) {
+        id = 'dl_' + (window.crypto && crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : (Date.now().toString(36) + Math.random().toString(36).slice(2)));
+        localStorage.setItem(key, id);
+      }
+    } catch (e) { id = 'dl_' + Date.now().toString(36); }
+
+    var base = 'https://sirag-live-default-rtdb.firebaseio.com/sirag_tv/analytics/downloads';
+    var go = function () { window.location.href = target; };
+    var fallback = setTimeout(go, 700);
+    fetch(base + '/count.json', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : 0; })
+      .then(function (count) {
+        return fetch(base + '/count.json', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify((Number(count) || 0) + 1)
+        });
+      })
+      .then(function () {
+        return fetch(base + '/devices/' + encodeURIComponent(id) + '.json', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(Date.now())
+        });
+      })
+      .catch(function () {})
+      .finally(function () {
+        clearTimeout(fallback);
+        go();
+      });
+  });
+})();
+</script>
+
+</body></html>
