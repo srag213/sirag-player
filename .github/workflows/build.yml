@@ -551,14 +551,7 @@ jobs:
                   release()
               }
 
-              private fun ffmpegOn(): Boolean {
-                  val prefs = getSharedPreferences("sirag", MODE_PRIVATE)
-                  // تفعيل FFmpeg تلقائياً للمستخدمين الحاليين بعد التحديث
-                  if (!prefs.getBoolean("ffmpeg_default_enabled_v2", false)) {
-                      prefs.edit().putBoolean("ffmpeg", true).putBoolean("ffmpeg_default_enabled_v2", true).apply()
-                  }
-                  return prefs.getBoolean("ffmpeg", true)
-              }
+              private fun ffmpegOn(): Boolean = getSharedPreferences("sirag", MODE_PRIVATE).getBoolean("ffmpeg", false)
 
               private fun audioMenu() {
                   val on = ffmpegOn()
