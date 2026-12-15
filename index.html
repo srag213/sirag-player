@@ -1025,7 +1025,7 @@ function updateMatchStatuses() {
     else if (cards.length === 0 && loadState === 'error') { t.textContent = 'تعذّر تحميل المباريات'; u.textContent = 'تأكد من الإنترنت واسحب للأسفل للتحديث'; }
     else if (cards.length === 0) {
       t.textContent = activeDay === 'tomorrow' ? 'لا توجد مباريات غداً ⚽' : 'لا توجد مباريات اليوم ⚽';
-      u.textContent = 'لا مباريات في الدوري الإنجليزي والإسباني';
+      u.textContent = 'لا توجد مباريات في البطولات المحددة حالياً';
     }
     else { t.textContent = 'لا توجد أحداث اليوم ⚽'; u.textContent = 'انتهت جميع فعاليات اليوم، شوف مباريات باجر من تبويب «غداً»'; }
   }
@@ -1080,6 +1080,38 @@ document.querySelectorAll('.day-tab').forEach(b => b.addEventListener('click', (
   activeDay = b.dataset.day; userPicked = true; lastSig = ''; applyView(true);
 }));
 
+async function loadManualMatches(day0, DAY) {
+  try {
+    const res = await fetch(`${FIREBASE_DB_URL}/sirag_tv/manualMatches.json`, { cache: 'no-store' });
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!data || typeof data !== 'object') return [];
+    return Object.keys(data).map(key => {
+      const raw = data[key] || {};
+      const start = Number(raw.start);
+      if (!Number.isFinite(start)) return null;
+      return {
+        id: key,
+        manual: true,
+        league: raw.league || 'مباراة يدوية',
+        home: raw.home || 'الفريق الأول',
+        away: raw.away || 'الفريق الثاني',
+        homeLogo: raw.homeLogo || '',
+        awayLogo: raw.awayLogo || '',
+        start,
+        state: raw.state || 'pre',
+        hs: raw.hs == null ? '' : String(raw.hs),
+        as: raw.as == null ? '' : String(raw.as),
+        min: raw.min || '',
+        channel: raw.channel || '📺 اختر القناة من الإدارة',
+        link: raw.link || '#sportsChannelsBlock'
+      };
+    }).filter(m => m && m.start + 9e6 > day0 && m.start < day0 + 2 * DAY);
+  } catch (e) {
+    return [];
+  }
+}
+
 async function loadMatches() {
   if (busyLoad) return;
   busyLoad = true;
@@ -1117,8 +1149,10 @@ async function loadMatches() {
                   state: type.state || 'pre', hs: sc(h), as: sc(a), min,
                   channel: (ov || L).channel, link: (ov || L).link });
     }));
-    list.sort((x, y) => x.start - y.start);
-    allMatches = list; loadState = 'ok'; offline = false; lastSync = now;
+    const manualList = await loadManualMatches(day0, DAY);
+    const merged = list.concat(manualList);
+    merged.sort((x, y) => x.start - y.start);
+    allMatches = merged; loadState = 'ok'; offline = false; lastSync = now;
     try { localStorage.setItem(CACHE_KEY, JSON.stringify({ t: now, list })); } catch (e) {}
   } catch (e) {
     if (!allMatches.length) loadState = 'error';
