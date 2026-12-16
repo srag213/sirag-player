@@ -1489,11 +1489,10 @@ initMatches();
       '<button id="updLater" style="width:100%;padding:10px;border:0;border-radius:12px;background:transparent;color:#94a3b8;font-weight:800;font-size:.85rem">لاحقاً</button></div>';
     document.body.appendChild(d);
     document.getElementById('updGo').onclick = function () { window.location.href = APK; };
-    document.getElementById('updLater').onclick = function () { ls(SNOOZE, String(Date.now())); d.remove(); };
+    document.getElementById('updLater').onclick = function () { d.remove(); };
   }
-  if (Date.now() - (+ls(SNOOZE) || 0) < 6 * 3600 * 1000) return;
   var cur = +N.versionCode();
-  fetch('https://api.github.com/repos/srag213/sirag-player/releases/latest').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+  fetch('https://api.github.com/repos/srag213/sirag-player/releases/latest', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
     var m = j && /versionCode:\s*(\d+)/.exec(j.body || ''); if (m && +m[1] > cur) show(+m[1]);
   }).catch(function () {});
 })();
