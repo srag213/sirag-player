@@ -1359,7 +1359,7 @@ initMatches();
     '.vod-view{display:none;padding:14px 16px 20px}.vod-view.active{display:block}' +
     '.vod-search input{width:100%;padding:12px 16px;border-radius:14px;border:1px solid var(--border-purple,rgba(168,85,247,.3));background:var(--bg-card,#101827);color:var(--text-main,#fff);font-size:.92rem;font-family:inherit;outline:none}' +
     '.vod-search input:focus{border-color:#a855f7;box-shadow:0 0 0 3px rgba(168,85,247,.2)}' +
-    '.vod-chips{display:flex;gap:8px;margin:12px 0}.vod-chips button{padding:7px 16px;border-radius:999px;border:1px solid var(--border-purple,rgba(168,85,247,.3));background:transparent;color:var(--text-sub,#94a3b8);font-weight:800;font-size:.8rem;cursor:pointer;font-family:inherit}' +
+    '.vod-chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.vod-chips button{padding:7px 16px;border-radius:999px;border:1px solid var(--border-purple,rgba(168,85,247,.3));background:transparent;color:var(--text-sub,#94a3b8);font-weight:800;font-size:.8rem;cursor:pointer;font-family:inherit}' +
     '.vod-chips button.on{background:linear-gradient(135deg,#a855f7,#7e22ce);color:#fff;border-color:transparent}' +
     '.vod-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}' +
     '.vod-card{cursor:pointer;transition:transform .25s cubic-bezier(.34,1.56,.64,1)}.vod-pic{position:relative;aspect-ratio:2/3;border-radius:14px;overflow:hidden;background:#1a1030;border:1px solid var(--border-purple,rgba(168,85,247,.3))}.vod-card:active{transform:scale(.95)}' +
@@ -1376,15 +1376,17 @@ initMatches();
     '.vod-seasons{display:flex;gap:8px;overflow-x:auto;margin-bottom:12px}.vod-seasons button{flex:none;padding:7px 16px;border-radius:999px;border:1px solid var(--border-purple,rgba(168,85,247,.3));background:transparent;color:var(--text-sub,#94a3b8);font-weight:800;font-size:.8rem;cursor:pointer;font-family:inherit}.vod-seasons button.on{background:#a855f7;color:#fff;border-color:transparent}' +
     '.vod-ep{display:flex;align-items:center;justify-content:space-between;width:100%;padding:12px 14px;margin-bottom:8px;border-radius:12px;border:1px solid var(--border-purple,rgba(168,85,247,.3));background:rgba(168,85,247,.08);color:inherit;font-weight:800;font-size:.9rem;cursor:pointer;font-family:inherit;text-align:right}.vod-ep:active{background:rgba(168,85,247,.25)}' +
     '@keyframes vodUp{from{transform:translateY(50px);opacity:0}to{transform:none;opacity:1}}@media (prefers-reduced-motion:reduce){.vod-sheet{animation:none}}';
-  var view = document.getElementById('vodView'), items = [], type = 'all', q = '', loaded = false, busy = false, built = false, sheet = null;
+  var view = document.getElementById('vodView'), items = [], type = 'movie', q = '', loaded = false, busy = false, built = false, sheet = null;
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   var enc = encodeURIComponent, dec = decodeURIComponent;
+  var kindOf = function (it) { return it.type === 'series' ? 'series' : it.type === 'kids' ? 'kids' : 'movie'; };
+  var kindLabel = function (it) { var k = kindOf(it); return k === 'series' ? 'مسلسل' : k === 'kids' ? 'كرتون' : 'فيلم'; };
   var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
 
   function build() {
     if (built) return; built = true;
-    view.innerHTML = '<div class="vod-search"><input id="vodQ" type="search" placeholder="🔍 ابحث عن فيلم أو مسلسل..." autocomplete="off"></div>' +
-      '<div class="vod-chips"><button class="on" data-t="all">الكل</button><button data-t="movie">أفلام</button><button data-t="series">مسلسلات</button></div><div class="vod-grid" id="vodGrid"></div>';
+    view.innerHTML = '<div class="vod-search"><input id="vodQ" type="search" placeholder="🔍 ابحث عن فيلم أو مسلسل أو كرتون..." autocomplete="off"></div>' +
+      '<div class="vod-chips"><button class="on" data-t="movie">أفلام</button><button data-t="series">مسلسلات</button><button data-t="kids">أطفال (كارتون قديم)</button></div><div class="vod-grid" id="vodGrid"></div>';
     var qi = document.getElementById('vodQ'), tm;
     qi.addEventListener('input', function () { clearTimeout(tm); tm = setTimeout(function () { q = qi.value.trim().toLowerCase(); render(); }, 150); });
     view.querySelector('.vod-chips').addEventListener('click', function (e) {
@@ -1396,10 +1398,10 @@ initMatches();
   function render() {
     var g = document.getElementById('vodGrid'); if (!g) return;
     if (!loaded) { g.innerHTML = '<div class="vod-empty">جاري التحميل...</div>'; return; }
-    var list = items.filter(function (it) { return (type === 'all' || it.type === type) && (!q || (it.title + ' ' + (it.genre || '')).toLowerCase().indexOf(q) >= 0); });
+    var list = items.filter(function (it) { return kindOf(it) === type && (!q || (it.title + ' ' + (it.genre || '')).toLowerCase().indexOf(q) >= 0); });
     g.innerHTML = list.length ? list.map(function (it) {
-      return '<div class="vod-card" data-id="' + esc(it.id) + '"><div class="vod-pic"><img loading="lazy" src="' + esc(it.poster) + '" alt=""><span class="vod-badge">' + (it.type === 'series' ? 'مسلسل' : 'فيلم') + '</span></div><div class="vod-title">' + esc(it.title) + '</div></div>';
-    }).join('') : '<div class="vod-empty">' + (items.length ? 'ما لقينا نتيجة لبحثك' : 'ما توجد أفلام أو مسلسلات بعد') + '</div>';
+      return '<div class="vod-card" data-id="' + esc(it.id) + '"><div class="vod-pic"><img loading="lazy" src="' + esc(it.poster) + '" alt=""><span class="vod-badge">' + kindLabel(it) + '</span></div><div class="vod-title">' + esc(it.title) + '</div></div>';
+    }).join('') : '<div class="vod-empty">' + (q ? 'ما لقينا نتيجة لبحثك' : 'ما يوجد محتوى بهذا القسم بعد') + '</div>';
   }
   async function load() {
     if (busy) return; busy = true;
@@ -1432,8 +1434,8 @@ initMatches();
     }
     var body = sheet.querySelector('.vod-body');
     var head = '<div class="vod-head"><img src="' + esc(it.poster) + '" alt=""><div><div class="vod-h">' + esc(it.title) + '</div><div class="vod-meta">' +
-      [it.type === 'series' ? 'مسلسل' : 'فيلم', it.year, it.genre].filter(Boolean).map(esc).join(' • ') + '</div></div></div>' + (it.desc ? '<p class="vod-desc">' + esc(it.desc) + '</p>' : '');
-    if (it.type !== 'series') {
+      [kindLabel(it), it.year, it.genre].filter(Boolean).map(esc).join(' • ') + '</div></div></div>' + (it.desc ? '<p class="vod-desc">' + esc(it.desc) + '</p>' : '');
+    if (kindOf(it) === 'movie' || (it.type === 'kids' && it.url && !it.episodes)) {
       body.innerHTML = head + '<button class="vod-play" data-u="' + enc(it.url || '') + '">▶ مشاهدة الآن</button>';
       body.querySelector('.vod-play').onclick = function () { if (it.url) { closeSheet(); playUrl(it.url, it.title); } };
     } else {
@@ -1451,10 +1453,4 @@ initMatches();
     sheet.classList.add('open'); document.body.style.overflow = 'hidden';
   }
   window.SiragVod = { show: function () { build(); render(); load(); } };
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && sheet && sheet.classList.contains('open')) closeSheet(); });
-})();
-</script>
-<script>
-/* إشعار التحديث: يقارن نسخة التطبيق بآخر نسخة منشورة ويعرض زر التحديث */
-(function () {
-  var N = window.SiragNative; if
+  document.addEventListener('keydown'
