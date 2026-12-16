@@ -1425,6 +1425,22 @@ initMatches();
     var a = document.createElement('a'); a.href = '#'; a.style.display = 'none';
     a.setAttribute('data-vod', '1'); a.setAttribute('data-stream', enc(url)); a.setAttribute('data-title', enc(title)); document.body.appendChild(a); a.click(); a.parentNode.removeChild(a);
   }
+  /* تشغيل حلقة مع قائمة بقية الحلقات حتى يتنقل المشاهد بينها داخل المشغّل بدون خروج */
+  function playEpisodes(it, ep) {
+    var N = window.SiragNative;
+    var all = it.episodes ? Object.keys(it.episodes).map(function (k) { return it.episodes[k]; }).filter(function (x) { return x && x.u; }) : [];
+    var seasons = [];
+    all.forEach(function (x) { x.s = +x.s || 1; if (seasons.indexOf(x.s) < 0) seasons.push(x.s); });
+    seasons.sort(function (a, b) { return a - b; });
+    var list = [];
+    seasons.forEach(function (s) { all.forEach(function (x) { if (x.s === s) list.push(x); }); });
+    var idx = list.indexOf(ep);
+    if (N && N.playSeries && idx >= 0 && list.length > 1) {
+      N.playSeries(JSON.stringify(list.map(function (x) { return x.u; })), JSON.stringify(list.map(function (x) { return it.title + ' - ' + x.t; })), idx);
+    } else {
+      playUrl(ep.u, it.title + ' - ' + ep.t);
+    }
+  }
   function closeSheet() { sheet.classList.remove('open'); document.body.style.overflow = ''; }
   function openItem(id) {
     var it = items.filter(function (x) { return x.id === id; })[0]; if (!it) return;
@@ -1446,7 +1462,7 @@ initMatches();
         body.innerHTML = head + (seasons.length > 1 ? '<div class="vod-seasons">' + seasons.map(function (s) { return '<button data-s="' + s + '"' + (s === cur ? ' class="on"' : '') + '>الموسم ' + s + '</button>'; }).join('') + '</div>' : '') +
           (eps.filter(function (e) { return e.s === cur; }).map(function (e, i) { return '<button class="vod-ep" data-i="' + eps.indexOf(e) + '"><span>' + esc(e.t) + '</span><span>▶</span></button>'; }).join('') || '<div class="vod-empty">ما توجد حلقات بعد</div>');
         Array.prototype.forEach.call(body.querySelectorAll('.vod-seasons button'), function (b) { b.onclick = function () { cur = +b.getAttribute('data-s'); draw(); }; });
-        Array.prototype.forEach.call(body.querySelectorAll('.vod-ep'), function (b) { b.onclick = function () { var e = eps[+b.getAttribute('data-i')]; closeSheet(); playUrl(e.u, it.title + ' - ' + e.t); }; });
+        Array.prototype.forEach.call(body.querySelectorAll('.vod-ep'), function (b) { b.onclick = function () { var e = eps[+b.getAttribute('data-i')]; closeSheet(); playEpisodes(it, e); }; });
       };
       draw();
     }
