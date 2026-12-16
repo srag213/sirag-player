@@ -224,6 +224,7 @@ jobs:
                       android:textSize="16sp"
                       android:textStyle="bold" />
                   <TextView android:id="@+id/liveBadge" style="@style/Btn" android:background="@drawable/bg_live" android:text="● مباشر" />
+                  <TextView android:id="@+id/btnEps" style="@style/Btn" android:text="الحلقات" android:visibility="gone" />
                   <TextView android:id="@+id/btnQuality" style="@style/Btn" android:text="الجودة" />
                   <TextView android:id="@+id/btnAudio" style="@style/Btn" android:text="الصوت" />
                   <TextView android:id="@+id/btnAspect" style="@style/Btn" android:text="الشاشة" />
@@ -298,6 +299,7 @@ jobs:
           package com.sirag.tv
 
           import android.app.PictureInPictureParams
+          import android.content.Context
           import android.content.Intent
           import android.content.res.Configuration
           import android.os.Build
@@ -321,7 +323,12 @@ jobs:
           import androidx.media3.common.PlaybackException
           import androidx.media3.common.Player
           import androidx.media3.common.Tracks
+          import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
           import androidx.media3.exoplayer.DefaultRenderersFactory
+          import androidx.media3.exoplayer.Renderer
+          import androidx.media3.exoplayer.audio.AudioRendererEventListener
+          import androidx.media3.exoplayer.audio.AudioSink
+          import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
           import androidx.media3.common.util.UnstableApi
           import androidx.media3.datasource.DefaultHttpDataSource
           import androidx.media3.exoplayer.ExoPlayer
@@ -346,6 +353,12 @@ jobs:
               private lateinit var titleTv: TextView
               private val handler = Handler(Looper.getMainLooper())
               private var url = ""
+              private var urls: List<String> = emptyList()
+              private var titles: List<String> = emptyList()
+              private var curIndex = 0
+              private var resumePos = 0L
+              private var isLive = true
+              private lateinit var btnEps: View
               private var retries = 0
               private var forceHls = false
               private var locked = false
@@ -370,6 +383,8 @@ jobs:
                   btnUnlock = findViewById(R.id.btnUnlock)
                   startBox = findViewById(R.id.startBox)
                   titleTv = findViewById(R.id.titleTv)
+                  btnEps = findViewById(R.id.btnEps)
+                  btnEps.setOnClickListener { episodesMenu() }
 
                   pv.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
                       if (!locked) top.visibility = v
@@ -390,7 +405,11 @@ jobs:
                   btnRetry.setOnClickListener { retries = 0; forceHls = false; startPlayer() }
                   findViewById<View>(R.id.goBtn).setOnClickListener {
                       val t = findViewById<EditText>(R.id.urlInput).text.toString().trim()
-                      if (t.isNotEmpty()) { url = t; begin() }
+                      if (t.isNotEmpty()) {
+                          url = t; urls = listOf(t); titles = listOf(""); curIndex = 0; isLive = true
+                          btnEps.visibility = View.GONE
+                          begin()
+                      }
                   }
                   readIntent(intent)
                   begin()
@@ -405,15 +424,33 @@ jobs:
 
               private fun readIntent(i: Intent?) {
                   val d = i?.data
-                  url = i?.getStringExtra("url") ?: d?.getQueryParameter("url") ?: ""
-                  titleTv.text = i?.getStringExtra("title") ?: d?.getQueryParameter("title") ?: ""
+                  isLive = i?.getBooleanExtra("live", true) != false
+                  val list = i?.getStringArrayExtra("urls")
+                  if (list != null && list.isNotEmpty()) {
+                      // مسلسل: قائمة حلقات للتنقل بينها داخل المشغّل
+                      urls = list.toList()
+                      titles = i?.getStringArrayExtra("titles")?.toList() ?: emptyList()
+                      curIndex = (i?.getIntExtra("index", 0) ?: 0).coerceIn(0, urls.size - 1)
+                      url = urls[curIndex]
+                      titleTv.text = titles.getOrNull(curIndex) ?: ""
+                  } else {
+                      url = i?.getStringExtra("url") ?: d?.getQueryParameter("url") ?: ""
+                      val t = i?.getStringExtra("title") ?: d?.getQueryParameter("title") ?: ""
+                      urls = if (url.isBlank()) emptyList() else listOf(url)
+                      titles = listOf(t)
+                      curIndex = 0
+                      titleTv.text = t
+                  }
+                  btnEps.visibility = if (urls.size > 1) View.VISIBLE else View.GONE
                   // الأفلام والمسلسلات ما تظهر عليها شارة مباشر
-                  findViewById<View>(R.id.liveBadge).visibility = if (i?.getBooleanExtra("live", true) == false) View.GONE else View.VISIBLE
+                  findViewById<View>(R.id.liveBadge).visibility = if (isLive) View.VISIBLE else View.GONE
               }
 
               private fun begin() {
+                  release(false)
                   retries = 0
                   forceHls = false
+                  resumePos = 0L
                   if (url.isBlank()) { startBox.visibility = View.VISIBLE; return }
                   startBox.visibility = View.GONE
                   startPlayer()
@@ -422,6 +459,8 @@ jobs:
               private fun startPlayer() {
                   release()
                   hideStatus()
+                  if (urls.isEmpty() && url.isNotBlank()) urls = listOf(url)
+                  if (urls.isEmpty()) return
                   val http = DefaultHttpDataSource.Factory()
                       .setAllowCrossProtocolRedirects(true)
                       .setConnectTimeoutMs(15000)
@@ -433,33 +472,53 @@ jobs:
                           DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
                               DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
                       )
-                  if (ffmpegOn()) getSharedPreferences("sirag", MODE_PRIVATE).edit().putBoolean("ffmpeg_trial", true).commit()
-                  val rendererMode = if (ffmpegOn()) {
-                      DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
-                  } else {
-                      DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF
-                  }
-                  val renderers = DefaultRenderersFactory(this)
-                      .setExtensionRendererMode(rendererMode)
+                  val useFfmpeg = ffmpegOn()
+                  if (useFfmpeg) getSharedPreferences("sirag", MODE_PRIVATE).edit().putBoolean("ffmpeg_trial", true).commit()
+                  // نوقف المفكّكات الإضافية التلقائية (فيها مفكّك فيديو FFmpeg التجريبي اللي سبّب الانهيار)
+                  // ونضيف مفكّك الصوت فقط، ويشتغل كبديل لما الجوال ما يدعم صيغة الصوت (MP2 وAC3 وغيرها)
+                  val renderers = object : DefaultRenderersFactory(this) {
+                      override fun buildAudioRenderers(
+                          context: Context,
+                          extensionRendererMode: Int,
+                          mediaCodecSelector: MediaCodecSelector,
+                          enableDecoderFallback: Boolean,
+                          audioSink: AudioSink,
+                          eventHandler: Handler,
+                          eventListener: AudioRendererEventListener,
+                          outList: ArrayList<Renderer>
+                      ) {
+                          super.buildAudioRenderers(
+                              context, extensionRendererMode, mediaCodecSelector,
+                              enableDecoderFallback, audioSink, eventHandler, eventListener, outList
+                          )
+                          if (useFfmpeg) {
+                              try {
+                                  outList.add(FfmpegAudioRenderer(eventHandler, eventListener, audioSink))
+                              } catch (e: Throwable) {
+                              }
+                          }
+                      }
+                  }.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
                   val p = ExoPlayer.Builder(this, renderers)
                       .setMediaSourceFactory(DefaultMediaSourceFactory(http, extractors))
                       .build()
                   p.addListener(listener)
                   pv.player = p
                   player = p
-                  p.setMediaItem(mediaItem())
+                  val start = curIndex.coerceIn(0, urls.size - 1)
+                  p.setMediaItems(urls.mapIndexed { i, u -> mediaItem(u, forceHls && i == start) }, start, resumePos)
                   p.prepare()
                   p.playWhenReady = true
               }
 
-              private fun mediaItem(): MediaItem {
-                  val path = url.lowercase().substringBefore('#').substringBefore('?')
+              private fun mediaItem(u: String, forced: Boolean): MediaItem {
+                  val path = u.lowercase().substringBefore('#').substringBefore('?')
                   val mime = when {
-                      forceHls || path.endsWith(".m3u8") || url.contains("m3u8", true) -> MimeTypes.APPLICATION_M3U8
+                      forced || path.endsWith(".m3u8") || u.contains("m3u8", true) -> MimeTypes.APPLICATION_M3U8
                       path.endsWith(".mpd") -> MimeTypes.APPLICATION_MPD
                       else -> null
                   }
-                  val b = MediaItem.Builder().setUri(url)
+                  val b = MediaItem.Builder().setUri(u)
                   if (mime != null) b.setMimeType(mime)
                   return b.build()
               }
@@ -471,6 +530,18 @@ jobs:
                       if (audio.isNotEmpty() && audio.none { it.isSupported }) {
                           val codec = audio[0].getTrackFormat(0).sampleMimeType ?: "?"
                           Toast.makeText(this@PlayerActivity, "الصوت غير مدعوم بهذا الجهاز: $codec", Toast.LENGTH_LONG).show()
+                      }
+                  }
+
+                  // الانتقال لحلقة ثانية (زر التالية أو انتهت الحلقة أو القائمة): نحدّث العنوان والحالة
+                  override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                      val p = player ?: return
+                      curIndex = p.currentMediaItemIndex
+                      url = urls.getOrNull(curIndex) ?: url
+                      titles.getOrNull(curIndex)?.let { if (it.isNotEmpty()) titleTv.text = it }
+                      if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) {
+                          forceHls = false
+                          retries = 0
                       }
                   }
 
@@ -549,9 +620,10 @@ jobs:
               override fun onStop() {
                   super.onStop()
                   release()
+                  getSharedPreferences("sirag", MODE_PRIVATE).edit().putBoolean("ffmpeg_trial", false).apply()
               }
 
-              private fun ffmpegOn(): Boolean = getSharedPreferences("sirag", MODE_PRIVATE).getBoolean("ffmpeg", false)
+              private fun ffmpegOn(): Boolean = getSharedPreferences("sirag", MODE_PRIVATE).getBoolean("ffmpeg_audio", true)
 
               private fun audioMenu() {
                   val on = ffmpegOn()
@@ -560,10 +632,23 @@ jobs:
                           if (i == 0) {
                               player?.let { TrackSelectionDialogBuilder(this, "الصوت", it, C.TRACK_TYPE_AUDIO).build().show() }
                           } else {
-                              getSharedPreferences("sirag", MODE_PRIVATE).edit().putBoolean("ffmpeg", !on).commit()
+                              getSharedPreferences("sirag", MODE_PRIVATE).edit().putBoolean("ffmpeg_audio", !on).commit()
                               Toast.makeText(this, if (!on) "تم تفعيل مفكّك FFmpeg" else "تم إيقاف مفكّك FFmpeg", Toast.LENGTH_SHORT).show()
                               startPlayer()
                           }
+                      }
+                      .show()
+              }
+
+              private fun episodesMenu() {
+                  if (urls.size < 2) return
+                  val cur = player?.currentMediaItemIndex ?: curIndex
+                  val names = Array(urls.size) { i -> titles.getOrNull(i)?.takeIf { it.isNotBlank() } ?: "الحلقة ${i + 1}" }
+                  androidx.appcompat.app.AlertDialog.Builder(this)
+                      .setTitle("الحلقات")
+                      .setSingleChoiceItems(names, cur) { d, which ->
+                          d.dismiss()
+                          player?.let { it.seekTo(which, 0L); it.playWhenReady = true }
                       }
                       .show()
               }
@@ -573,10 +658,16 @@ jobs:
                   super.onDestroy()
               }
 
-              private fun release() {
+              private fun release(save: Boolean = true) {
                   handler.removeCallbacksAndMessages(null)
                   pv.player = null
-                  player?.release()
+                  val p = player
+                  if (p != null && save) {
+                      // نحفظ الحلقة والموضع حتى يكمل من نفس المكان بعد إعادة الاتصال أو الرجوع للتطبيق
+                      curIndex = p.currentMediaItemIndex
+                      resumePos = if (isLive) 0L else p.currentPosition.coerceAtLeast(0L)
+                  }
+                  p?.release()
                   player = null
               }
           }
@@ -809,7 +900,7 @@ jobs:
                       }
                   }
                   if (prefs.getBoolean("ffmpeg_trial", false)) {
-                      prefs.edit().putBoolean("ffmpeg", false).putBoolean("ffmpeg_trial", false).apply()
+                      prefs.edit().putBoolean("ffmpeg_audio", false).putBoolean("ffmpeg_trial", false).apply()
                       text = "تم إيقاف مفكّك FFmpeg تلقائياً لأن التطبيق انغلق وهو شغّال.\n" + text
                   }
                   if (text.isNotBlank()) showCrash(text)
@@ -848,6 +939,26 @@ jobs:
                                   .putExtra("title", title)
                                   .putExtra("live", false)
                           )
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun playSeries(urlsJson: String, titlesJson: String, index: Int) {
+                      runOnUiThread {
+                          try {
+                              val u = org.json.JSONArray(urlsJson)
+                              val t = org.json.JSONArray(titlesJson)
+                              val urls = Array(u.length()) { u.getString(it) }
+                              val titles = Array(u.length()) { t.optString(it, "") }
+                              startActivity(
+                                  Intent(this@MainActivity, PlayerActivity::class.java)
+                                      .putExtra("urls", urls)
+                                      .putExtra("titles", titles)
+                                      .putExtra("index", index)
+                                      .putExtra("live", false)
+                              )
+                          } catch (e: Exception) {
+                          }
                       }
                   }
 
