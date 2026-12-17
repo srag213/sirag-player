@@ -838,12 +838,17 @@ document.getElementById('accLogoutBtn').addEventListener('click', () => {
 })();
 
 /* =====================================================
-   ⚙️ المباريات تُحمَّل تلقائياً: الدوري الإنجليزي والإسباني فقط
+   ⚙️ المباريات تُحمَّل تلقائياً: الإنجليزي والإسباني ودوري الأبطال (كل المباريات)
+   + الإيطالي (ميلان وإنتر وروما ويوفنتوس ونابولي ولاتسيو فقط) + الفرنسي (باريس سان جيرمان فقط)
    ===================================================== */
 const LEAGUES = [
   { id:'eng.1', name:'🇬🇧 الدوري الإنجليزي الممتاز', channel:'beIN SPORTS', link:'#sportsChannelsBlock' },
   { id:'esp.1', name:'🇪🇸 الدوري الإسباني',          channel:'beIN SPORTS', link:'#sportsChannelsBlock' },
-  { id:'uefa.champions', name:'🏆 دوري أبطال أوروبا', channel:'beIN SPORTS', link:'#sportsChannelsBlock' }
+  { id:'uefa.champions', name:'🏆 دوري أبطال أوروبا', channel:'beIN SPORTS', link:'#sportsChannelsBlock' },
+  /* only = فلتر على أسماء الفرق: تظهر المباراة إذا كان أحد الفريقين يطابق */
+  /* الإيطالي والفرنسي بدون قناة تلقائية: القناة تنربط يدوياً من تطبيق الأدمن لكل مباراة */
+  { id:'ita.1', name:'🇮🇹 الدوري الإيطالي', channel:'', link:'#sportsChannelsBlock', only:/milan|internazionale|\broma\b|juventus|napoli|lazio/ },
+  { id:'fra.1', name:'🇫🇷 الدوري الفرنسي',  channel:'', link:'#sportsChannelsBlock', only:/saint.germain|\bpsg\b/ }
 ];
 const CHANNEL_OVERRIDES = [
   { team:'فالنسيا',     date:'2026-11-29', channel:'beIN SPORTS 3', link:'go:section_9' },
@@ -868,7 +873,7 @@ const CHANNEL_OVERRIDES = [
   { team:'مانشستر سيتي', date:'2026-11-29', channel:'beIN SPORTS 1', link:'go:section_7' }
 ];
 
-const AR = {'bayern':'بايرن ميونخ','paris saint':'باريس سان جيرمان','inter milan':'إنتر ميلان','ac milan':'ميلان','juventus':'يوفنتوس','napoli':'نابولي','atalanta':'أتالانتا','bologna':'بولونيا','dortmund':'بوروسيا دورتموند','leverkusen':'باير ليفركوزن','leipzig':'لايبزيغ','stuttgart':'شتوتغارت','frankfurt':'آينتراخت فرانكفورت','benfica':'بنفيكا','porto':'بورتو','sporting':'سبورتينغ لشبونة','celtic':'سيلتيك','ajax':'أياكس','psv':'آيندهوفن','feyenoord':'فينورد','brugge':'كلوب بروج','shakhtar':'شاختار دونيتسك','salzburg':'سالزبورغ','marseille':'مارسيليا','monaco':'موناكو','lille':'ليل','galatasaray':'غلطة سراي','fenerbahce':'فنربخشة','olympiacos':'أولمبياكوس','slavia':'سلافيا براغ','zagreb':'دينامو زغرب','young boys':'يونغ بويز','sparta':'سبارتا براغ','qarabag':'قره باغ','copenhagen':'كوبنهاغن','bodo':'بودو غليمت','pafos':'بافوس','kairat':'كايرات','union saint':'يونيون سان جيلواز','sturm':'شتورم غراتس','red star':'النجم الأحمر','girona':'جيرونا',
+const AR = {'bayern':'بايرن ميونخ','paris saint':'باريس سان جيرمان','inter milan':'إنتر ميلان','ac milan':'ميلان','juventus':'يوفنتوس','napoli':'نابولي','atalanta':'أتالانتا','bologna':'بولونيا','dortmund':'بوروسيا دورتموند','leverkusen':'باير ليفركوزن','leipzig':'لايبزيغ','stuttgart':'شتوتغارت','frankfurt':'آينتراخت فرانكفورت','benfica':'بنفيكا','porto':'بورتو','sporting':'سبورتينغ لشبونة','celtic':'سيلتيك','ajax':'أياكس','psv':'آيندهوفن','feyenoord':'فينورد','brugge':'كلوب بروج','shakhtar':'شاختار دونيتسك','salzburg':'سالزبورغ','marseille':'مارسيليا','monaco':'موناكو','lille':'ليل','galatasaray':'غلطة سراي','fenerbahce':'فنربخشة','olympiacos':'أولمبياكوس','slavia':'سلافيا براغ','zagreb':'دينامو زغرب','young boys':'يونغ بويز','sparta':'سبارتا براغ','qarabag':'قره باغ','copenhagen':'كوبنهاغن','bodo':'بودو غليمت','pafos':'بافوس','kairat':'كايرات','union saint':'يونيون سان جيلواز','sturm':'شتورم غراتس','red star':'النجم الأحمر','girona':'جيرونا','roma':'روما','lazio':'لاتسيو',
   'manchester united':'مانشستر يونايتد','manchester city':'مانشستر سيتي','arsenal':'آرسنال','aston villa':'أستون فيلا',
   'bournemouth':'بورنموث','brentford':'برينتفورد','brighton':'برايتون','burnley':'بيرنلي','chelsea':'تشيلسي',
   'crystal palace':'كريستال بالاس','everton':'إيفرتون','fulham':'فولهام','leeds':'ليدز يونايتد','liverpool':'ليفربول',
@@ -911,7 +916,7 @@ function renderMatches(list) {
 <div class="match-league">${m.league}</div>
 <div class="interactive-match-box">
 <div class="match-event-title"><div class="team">${logo(m.homeLogo, m.home)}<span>${m.home}</span></div><span class="vs">🆚</span><div class="team">${logo(m.awayLogo, m.away)}<span>${m.away}</span></div></div>
-<div class="match-info"><div class="match-time">${fmtTime(m.start)} بتوقيت مكة</div><div class="match-channel">${m.channel}</div></div>
+<div class="match-info"><div class="match-time">${fmtTime(m.start)} بتوقيت مكة</div>${m.channel ? `<div class="match-channel">${m.channel}</div>` : ''}</div>
 <div class="pro-countdown-wrapper">
 <div class="pro-countdown-box">${unit('hours-val','ساعة')}<span class="countdown-colon">:</span>${unit('mins-val','دقيقة')}<span class="countdown-colon">:</span>${unit('secs-val','ثانية')}</div>
 <div class="live-status-badge"><span class="live-dot"></span><span class="live-text">مباشر الآن</span></div>
@@ -1137,6 +1142,7 @@ async function loadMatches() {
       const h = c.competitors.find(x => x.homeAway === 'home');
       const a = c.competitors.find(x => x.homeAway === 'away');
       if (!h || !a) return;
+      if (L.only && !(L.only.test(norm(h.team.displayName)) || L.only.test(norm(a.team.displayName)))) return;
       const stt = ev.status || {}, type = stt.type || {};
       if (/POSTPONED|CANCELED|CANCELLED/.test(type.name || '')) return;
       const start = Date.parse(ev.date);
