@@ -198,7 +198,15 @@ body.light-mode .day-tab{background:rgba(255,255,255,.85)}
 .match-event-title{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;justify-content:initial;gap:8px;width:100%;font-size:1rem}
 .team{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;min-width:0}
 .team span{line-height:1.25;overflow-wrap:anywhere}
-.team-logo-inline{width:46px;height:46px;padding:6px;box-sizing:border-box;border-radius:50%;object-fit:contain;background:radial-gradient(circle at 30% 25%,#fff 0%,#ede9fe 68%,#ddd6fe 100%);filter:none;box-shadow:0 0 0 2px rgba(168,85,247,.6),0 0 16px rgba(168,85,247,.5),0 4px 12px rgba(0,0,0,.45)}
+/* شعارات الفرق: بدون إطار ولا قص، توهّج ناعم خلفها + حد أبيض رفيع يوضّح الشعارات الداكنة */
+.team-crest{position:relative;display:flex;align-items:center;justify-content:center;width:62px;height:62px;flex:none}
+.team-crest::before{content:"";position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.30) 0%,rgba(216,180,254,.14) 48%,rgba(168,85,247,0) 72%)}
+.team-logo-inline{position:relative;width:50px;height:50px;object-fit:contain;filter:drop-shadow(0 0 1px rgba(255,255,255,.6)) drop-shadow(0 3px 8px rgba(0,0,0,.55))}
+.match-card{padding:8px 48px 14px}
+.match-event-title{margin:2px 0}
+.team span{font-size:.95rem}
+.pro-countdown-wrapper{margin-top:5px}
+.pro-countdown-box{padding:3px 12px}
 .vs{white-space:nowrap}
 .match-score{white-space:nowrap;direction:rtl;unicode-bidi:isolate;padding:4px 12px;min-width:62px;font-size:1.15rem;line-height:1.1}
 .score-min{direction:ltr;unicode-bidi:isolate;white-space:nowrap}
@@ -906,7 +914,7 @@ const fmtTime = ms => {
   return String(h % 12 || 12).padStart(2, '0') + ':' + String(m).padStart(2, '0') + (h >= 12 ? ' م' : ' ص');
 };
 const unit = (cls, label) => `<div class="countdown-unit"><span class="countdown-num ${cls}">00</span><span class="countdown-label">${label}</span></div>`;
-const logo = (u, alt) => u ? `<img src="${u}" alt="${alt}" class="team-logo-inline">` : '';
+const logo = (u, alt) => u ? `<span class="team-crest"><img src="${u}" alt="${alt}" class="team-logo-inline" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.style.display='none'"></span>` : '';
 
 function renderMatches(list) {
   document.getElementById('matchesTrack').innerHTML = list.map(m => `
