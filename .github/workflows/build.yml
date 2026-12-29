@@ -323,6 +323,7 @@ jobs:
           import androidx.media3.common.MimeTypes
           import androidx.media3.common.PlaybackException
           import androidx.media3.common.Player
+          import androidx.media3.common.TrackSelectionOverride
           import androidx.media3.common.Tracks
           import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
           import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -397,9 +398,7 @@ jobs:
                       if (!locked) top.visibility = v
                   })
                   findViewById<View>(R.id.btnBack).setOnClickListener { finish() }
-                  findViewById<View>(R.id.btnQuality).setOnClickListener {
-                      player?.let { TrackSelectionDialogBuilder(this, "الجودة", it, C.TRACK_TYPE_VIDEO).build().show() }
-                  }
+                  findViewById<View>(R.id.btnQuality).setOnClickListener { qualityMenu() }
                   findViewById<View>(R.id.btnAudio).setOnClickListener { audioMenu() }
                   findViewById<View>(R.id.btnAspect).setOnClickListener {
                       resize = (resize + 1) % modes.size
@@ -654,31 +653,185 @@ jobs:
 
               private fun audioMenu() {
                   val on = ffmpegOn()
-                  androidx.appcompat.app.AlertDialog.Builder(this)
-                      .setItems(arrayOf("اختيار مسار الصوت", "مفكّك FFmpeg: " + (if (on) "مفعّل ✅" else "معطّل"))) { _, i ->
-                          if (i == 0) {
-                              player?.let { TrackSelectionDialogBuilder(this, "الصوت", it, C.TRACK_TYPE_AUDIO).build().show() }
-                          } else {
-                              getSharedPreferences("sirag", MODE_PRIVATE).edit().putBoolean("ffmpeg_audio", !on).commit()
-                              Toast.makeText(this, if (!on) "تم تفعيل مفكّك FFmpeg" else "تم إيقاف مفكّك FFmpeg", Toast.LENGTH_SHORT).show()
-                              startPlayer()
-                          }
+                  val opts = collectTracks(C.TRACK_TYPE_AUDIO)
+                  val names = ArrayList<String>(opts.map { it.label })
+                  names.add("مفكّك FFmpeg: " + (if (on) "مفعّل ✅" else "معطّل"))
+                  showSheet("الصوت", names, selectedTrack(C.TRACK_TYPE_AUDIO, opts)) { i ->
+                      if (i < opts.size) {
+                          setTrack(C.TRACK_TYPE_AUDIO, opts[i])
+                      } else {
+                          getSharedPreferences("sirag", MODE_PRIVATE).edit().putBoolean("ffmpeg_audio", !on).commit()
+                          Toast.makeText(this, if (!on) "تم تفعيل مفكّك FFmpeg" else "تم إيقاف مفكّك FFmpeg", Toast.LENGTH_SHORT).show()
+                          startPlayer()
                       }
-                      .show()
+                  }
+              }
+
+              /* ---------- قوائم الاختيار (جودة / صوت / سيرفرات / حلقات) بتصميم SIRAG ---------- */
+              private class TrackOpt(val group: Tracks.Group, val idx: Int, val label: String, val h: Int)
+
+              private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+              private fun audioLabel(f: androidx.media3.common.Format, n: Int): String {
+                  val lang = f.language?.takeIf { it.isNotBlank() && it != "und" }
+                      ?.let { java.util.Locale(it).getDisplayLanguage(java.util.Locale("ar")) }
+                  val base = f.label?.takeIf { it.isNotBlank() } ?: lang ?: "مسار $n"
+                  val ch = when {
+                      f.channelCount == 1 -> "أحادي"
+                      f.channelCount == 2 -> "ستيريو"
+                      f.channelCount > 2 -> "${f.channelCount} قنوات"
+                      else -> ""
+                  }
+                  return if (ch.isEmpty()) base else "$base · $ch"
+              }
+
+              private fun collectTracks(type: Int): List<TrackOpt> {
+                  val p = player ?: return emptyList()
+                  val out = ArrayList<TrackOpt>()
+                  for (g in p.currentTracks.groups) {
+                      if (g.type != type) continue
+                      for (k in 0 until g.length) {
+                          if (!g.isTrackSupported(k)) continue
+                          val f = g.getTrackFormat(k)
+                          val label = if (type == C.TRACK_TYPE_VIDEO) {
+                              if (f.height > 0) "${f.height}p" + (if (f.frameRate > 0f) " · ${Math.round(f.frameRate)}fps" else "")
+                              else if (f.bitrate > 0) "${f.bitrate / 1000} kbps" else "جودة ${out.size + 1}"
+                          } else audioLabel(f, out.size + 1)
+                          out.add(TrackOpt(g, k, label, f.height))
+                      }
+                  }
+                  if (type == C.TRACK_TYPE_VIDEO) out.sortByDescending { it.h }
+                  return out
+              }
+
+              // يرجع رقم الخيار المختار داخل opts، أو -1 إذا ما في اختيار يدوي
+              private fun selectedTrack(type: Int, opts: List<TrackOpt>): Int {
+                  val p = player ?: return -1
+                  val ov = p.trackSelectionParameters.overrides.values.firstOrNull { it.type == type }
+                  if (ov != null) {
+                      val ti = ov.trackIndices.firstOrNull() ?: return -1
+                      return opts.indexOfFirst { it.group.mediaTrackGroup == ov.mediaTrackGroup && it.idx == ti }
+                  }
+                  return if (type == C.TRACK_TYPE_AUDIO) opts.indexOfFirst { it.group.isTrackSelected(it.idx) } else -1
+              }
+
+              private fun setTrack(type: Int, o: TrackOpt?) {
+                  val p = player ?: return
+                  val b = p.trackSelectionParameters.buildUpon()
+                  if (o == null) b.clearOverridesOfType(type)
+                  else b.setOverrideForType(TrackSelectionOverride(o.group.mediaTrackGroup, listOf(o.idx)))
+                  p.trackSelectionParameters = b.build()
+              }
+
+              private fun qualityMenu() {
+                  val opts = collectTracks(C.TRACK_TYPE_VIDEO)
+                  if (opts.size < 2) {
+                      Toast.makeText(this, "هذا البث بجودة واحدة فقط", Toast.LENGTH_SHORT).show()
+                      return
+                  }
+                  val names = ArrayList<String>()
+                  names.add("تلقائي")
+                  opts.forEach { names.add(it.label) }
+                  showSheet("الجودة", names, selectedTrack(C.TRACK_TYPE_VIDEO, opts) + 1) { i ->
+                      setTrack(C.TRACK_TYPE_VIDEO, if (i == 0) null else opts[i - 1])
+                  }
+              }
+
+              private fun showSheet(title: String, items: List<String>, selected: Int, onPick: (Int) -> Unit) {
+                  val dlg = android.app.Dialog(this)
+                  dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+                  val white = android.graphics.Color.WHITE
+                  val maxH = (resources.displayMetrics.heightPixels * 0.70).toInt()
+                  val w = minOf((resources.displayMetrics.widthPixels * 0.62).toInt(), dp(440))
+
+                  val card = android.widget.LinearLayout(this)
+                  card.orientation = android.widget.LinearLayout.VERTICAL
+                  card.layoutDirection = View.LAYOUT_DIRECTION_RTL
+                  card.setPadding(dp(16), dp(16), dp(16), dp(8))
+                  val bg = android.graphics.drawable.GradientDrawable()
+                  bg.setColor(android.graphics.Color.parseColor("#F5140A2B"))
+                  bg.cornerRadius = dp(24).toFloat()
+                  bg.setStroke(dp(1), android.graphics.Color.parseColor("#80A855F7"))
+                  card.background = bg
+
+                  val head = TextView(this)
+                  head.text = title
+                  head.setTextColor(white)
+                  head.textSize = 17f
+                  head.typeface = android.graphics.Typeface.DEFAULT_BOLD
+                  head.gravity = android.view.Gravity.CENTER
+                  head.setPadding(0, dp(2), 0, dp(12))
+                  card.addView(head)
+
+                  val scroll = object : android.widget.ScrollView(this) {
+                      override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                          super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(maxH, View.MeasureSpec.AT_MOST))
+                      }
+                  }
+                  scroll.isVerticalScrollBarEnabled = false
+                  scroll.overScrollMode = View.OVER_SCROLL_NEVER
+                  val col = android.widget.LinearLayout(this)
+                  col.orientation = android.widget.LinearLayout.VERTICAL
+                  var selRow: View? = null
+                  items.forEachIndexed { i, label ->
+                      val sel = i == selected
+                      val row = android.widget.LinearLayout(this)
+                      row.orientation = android.widget.LinearLayout.HORIZONTAL
+                      row.gravity = android.view.Gravity.CENTER_VERTICAL
+                      row.minimumHeight = dp(50)
+                      row.setPadding(dp(16), 0, dp(16), 0)
+                      val rb: android.graphics.drawable.GradientDrawable
+                      if (sel) {
+                          rb = android.graphics.drawable.GradientDrawable(
+                              android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                              intArrayOf(android.graphics.Color.parseColor("#A855F7"), android.graphics.Color.parseColor("#7E22CE"))
+                          )
+                      } else {
+                          rb = android.graphics.drawable.GradientDrawable()
+                          rb.setColor(android.graphics.Color.parseColor("#1AA855F7"))
+                          rb.setStroke(dp(1), android.graphics.Color.parseColor("#33A855F7"))
+                      }
+                      rb.cornerRadius = dp(14).toFloat()
+                      row.background = rb
+                      row.isClickable = true
+                      val tv = TextView(this)
+                      tv.text = label
+                      tv.setTextColor(white)
+                      tv.textSize = 15f
+                      tv.typeface = android.graphics.Typeface.DEFAULT_BOLD
+                      row.addView(tv, android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                      if (sel) {
+                          val mark = TextView(this)
+                          mark.text = "✓"
+                          mark.setTextColor(white)
+                          mark.textSize = 18f
+                          mark.typeface = android.graphics.Typeface.DEFAULT_BOLD
+                          row.addView(mark)
+                          selRow = row
+                      }
+                      row.setOnClickListener { dlg.dismiss(); onPick(i) }
+                      val lp = android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+                      lp.bottomMargin = dp(8)
+                      col.addView(row, lp)
+                  }
+                  scroll.addView(col)
+                  card.addView(scroll, android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+                  dlg.setContentView(card)
+                  dlg.window?.let { win ->
+                      win.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+                      win.setLayout(w, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+                      win.setDimAmount(0.65f)
+                  }
+                  dlg.show()
+                  selRow?.let { r -> scroll.post { scroll.scrollTo(0, (r.top - dp(90)).coerceAtLeast(0)) } }
               }
 
               private fun serverName(i: Int): String = srvNames.getOrNull(i)?.takeIf { it.isNotBlank() } ?: "سيرفر ${i + 1}"
 
               private fun serversMenu() {
                   if (srvUrls.size < 2) return
-                  val names = Array(srvUrls.size) { i -> serverName(i) }
-                  androidx.appcompat.app.AlertDialog.Builder(this)
-                      .setTitle("السيرفرات")
-                      .setSingleChoiceItems(names, srvIndex) { d, which ->
-                          d.dismiss()
-                          if (which != srvIndex) switchServer(which)
-                      }
-                      .show()
+                  val names = List(srvUrls.size) { i -> serverName(i) }
+                  showSheet("السيرفرات", names, srvIndex) { i -> if (i != srvIndex) switchServer(i) }
               }
 
               private fun switchServer(i: Int) {
@@ -697,14 +850,8 @@ jobs:
               private fun episodesMenu() {
                   if (urls.size < 2) return
                   val cur = player?.currentMediaItemIndex ?: curIndex
-                  val names = Array(urls.size) { i -> titles.getOrNull(i)?.takeIf { it.isNotBlank() } ?: "الحلقة ${i + 1}" }
-                  androidx.appcompat.app.AlertDialog.Builder(this)
-                      .setTitle("الحلقات")
-                      .setSingleChoiceItems(names, cur) { d, which ->
-                          d.dismiss()
-                          player?.let { it.seekTo(which, 0L); it.playWhenReady = true }
-                      }
-                      .show()
+                  val names = List(urls.size) { i -> titles.getOrNull(i)?.takeIf { it.isNotBlank() } ?: "الحلقة ${i + 1}" }
+                  showSheet("الحلقات", names, cur) { which -> player?.let { it.seekTo(which, 0L); it.playWhenReady = true } }
               }
 
               override fun onDestroy() {
