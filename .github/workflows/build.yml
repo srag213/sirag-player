@@ -225,6 +225,7 @@ jobs:
                       android:textStyle="bold" />
                   <TextView android:id="@+id/liveBadge" style="@style/Btn" android:background="@drawable/bg_live" android:text="● مباشر" />
                   <TextView android:id="@+id/btnEps" style="@style/Btn" android:text="الحلقات" android:visibility="gone" />
+                  <TextView android:id="@+id/btnServers" style="@style/Btn" android:text="السيرفرات" android:visibility="gone" />
                   <TextView android:id="@+id/btnQuality" style="@style/Btn" android:text="الجودة" />
                   <TextView android:id="@+id/btnAudio" style="@style/Btn" android:text="الصوت" />
                   <TextView android:id="@+id/btnAspect" style="@style/Btn" android:text="الشاشة" />
@@ -359,6 +360,10 @@ jobs:
               private var resumePos = 0L
               private var isLive = true
               private lateinit var btnEps: View
+              private lateinit var btnSrv: View
+              private var srvUrls: List<String> = emptyList()
+              private var srvNames: List<String> = emptyList()
+              private var srvIndex = 0
               private var retries = 0
               private var forceHls = false
               private var locked = false
@@ -385,6 +390,8 @@ jobs:
                   titleTv = findViewById(R.id.titleTv)
                   btnEps = findViewById(R.id.btnEps)
                   btnEps.setOnClickListener { episodesMenu() }
+                  btnSrv = findViewById(R.id.btnServers)
+                  btnSrv.setOnClickListener { serversMenu() }
 
                   pv.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
                       if (!locked) top.visibility = v
@@ -402,12 +409,13 @@ jobs:
                   findViewById<View>(R.id.btnPip).setOnClickListener { enterPip() }
                   findViewById<View>(R.id.btnLock).setOnClickListener { setLocked(true) }
                   btnUnlock.setOnClickListener { setLocked(false) }
-                  btnRetry.setOnClickListener { retries = 0; forceHls = false; startPlayer() }
+                  btnRetry.setOnClickListener { retries = 0; forceHls = false; if (srvUrls.size > 1) switchServer(0) else startPlayer() }
                   findViewById<View>(R.id.goBtn).setOnClickListener {
                       val t = findViewById<EditText>(R.id.urlInput).text.toString().trim()
                       if (t.isNotEmpty()) {
                           url = t; urls = listOf(t); titles = listOf(""); curIndex = 0; isLive = true
                           btnEps.visibility = View.GONE
+                          srvUrls = emptyList(); srvNames = emptyList(); srvIndex = 0; btnSrv.visibility = View.GONE
                           begin()
                       }
                   }
@@ -441,6 +449,18 @@ jobs:
                       curIndex = 0
                       titleTv.text = t
                   }
+                  // سيرفرات متعددة لنفس القناة: يختار المستخدم سيرفراً، وإذا فشل سيرفر ننتقل للتالي تلقائياً
+                  val sv = if (list == null) i?.getStringArrayExtra("servers") else null
+                  if (sv != null && sv.size > 1) {
+                      srvUrls = sv.toList()
+                      srvNames = i?.getStringArrayExtra("serverNames")?.toList() ?: emptyList()
+                      srvIndex = (i?.getIntExtra("srv", 0) ?: 0).coerceIn(0, srvUrls.size - 1)
+                      url = srvUrls[srvIndex]
+                      urls = listOf(url)
+                  } else {
+                      srvUrls = emptyList(); srvNames = emptyList(); srvIndex = 0
+                  }
+                  btnSrv.visibility = if (srvUrls.size > 1) View.VISIBLE else View.GONE
                   btnEps.visibility = if (urls.size > 1) View.VISIBLE else View.GONE
                   // الأفلام والمسلسلات ما تظهر عليها شارة مباشر
                   findViewById<View>(R.id.liveBadge).visibility = if (isLive) View.VISIBLE else View.GONE
@@ -560,12 +580,19 @@ jobs:
                           startPlayer()
                           return
                       }
-                      if (retries < 4) {
+                      val multi = srvUrls.size > 1
+                      val maxR = if (multi) 1 else 4
+                      if (retries < maxR) {
                           retries++
-                          showStatus("جاري إعادة الاتصال ($retries/4)…", false)
+                          showStatus("جاري إعادة الاتصال ($retries/$maxR)…", false)
                           handler.postDelayed({ startPlayer() }, 1500L * retries)
+                      } else if (multi && srvIndex < srvUrls.size - 1) {
+                          val nx = srvIndex + 1
+                          val nm = srvNames.getOrNull(nx)?.takeIf { it.isNotBlank() } ?: "سيرفر ${nx + 1}"
+                          showStatus("هذا السيرفر لم يشتغل، جاري تجربة $nm…", false)
+                          handler.postDelayed({ switchServer(nx) }, 800L)
                       } else {
-                          showStatus("تعذّر تشغيل البث\n" + error.errorCodeName, true)
+                          showStatus("تعذّر تشغيل البث\n" + error.errorCodeName + (if (multi) "\nجرّب سيرفراً آخر من زر السيرفرات" else ""), true)
                       }
                   }
               }
@@ -638,6 +665,33 @@ jobs:
                           }
                       }
                       .show()
+              }
+
+              private fun serverName(i: Int): String = srvNames.getOrNull(i)?.takeIf { it.isNotBlank() } ?: "سيرفر ${i + 1}"
+
+              private fun serversMenu() {
+                  if (srvUrls.size < 2) return
+                  val names = Array(srvUrls.size) { i -> serverName(i) }
+                  androidx.appcompat.app.AlertDialog.Builder(this)
+                      .setTitle("السيرفرات")
+                      .setSingleChoiceItems(names, srvIndex) { d, which ->
+                          d.dismiss()
+                          if (which != srvIndex) switchServer(which)
+                      }
+                      .show()
+              }
+
+              private fun switchServer(i: Int) {
+                  if (i !in srvUrls.indices) return
+                  srvIndex = i
+                  url = srvUrls[i]
+                  urls = listOf(url)
+                  curIndex = 0
+                  retries = 0
+                  forceHls = false
+                  resumePos = 0L
+                  showStatus("جاري التشغيل على " + serverName(i) + "…", false)
+                  startPlayer()
               }
 
               private fun episodesMenu() {
@@ -927,6 +981,32 @@ jobs:
                                   .putExtra("url", url)
                                   .putExtra("title", title)
                           )
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun playServers(serversJson: String, title: String) {
+                      runOnUiThread {
+                          try {
+                              val a = org.json.JSONArray(serversJson)
+                              val urls = ArrayList<String>()
+                              val names = ArrayList<String>()
+                              for (k in 0 until a.length()) {
+                                  val o = a.getJSONObject(k)
+                                  val u = o.optString("url")
+                                  if (u.isNotBlank()) { urls.add(u); names.add(o.optString("name", "")) }
+                              }
+                              if (urls.isEmpty()) return@runOnUiThread
+                              startActivity(
+                                  Intent(this@MainActivity, PlayerActivity::class.java)
+                                      .putExtra("url", urls[0])
+                                      .putExtra("title", title)
+                                      .putExtra("servers", urls.toTypedArray())
+                                      .putExtra("serverNames", names.toTypedArray())
+                                      .putExtra("srv", 0)
+                              )
+                          } catch (e: Exception) {
+                          }
                       }
                   }
 
