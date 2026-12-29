@@ -519,6 +519,21 @@ window.addEventListener('pagehide', function () {
   fetch(`${FIREBASE_DB_URL}/sirag_tv/analytics/presence/${analyticsId}.json`, { method: 'PUT', body: '0', keepalive: true }).catch(() => {});
 });
 
+/* سيرفرات القناة: ch.servers = [{name,url}] وإذا ما وُجدت نرجع لرابط البث القديم streamUrl */
+function serversOf(ch) {
+  var out = [];
+  if (ch && Array.isArray(ch.servers)) ch.servers.forEach(function (s, i) {
+    if (s && s.url && /^https?:\/\//i.test(s.url)) out.push({ name: String(s.name || ('سيرفر ' + (i + 1))), url: String(s.url) });
+  });
+  if (!out.length && ch && ch.streamUrl) out.push({ name: 'سيرفر 1', url: String(ch.streamUrl) });
+  return out;
+}
+function srvAttrs(list, title) {
+  if (!list || !list.length) return '';
+  return ' data-stream="' + encodeURIComponent(list[0].url) + '" data-title="' + encodeURIComponent(title || '') + '"' +
+    (list.length > 1 ? ' data-servers="' + encodeURIComponent(JSON.stringify(list)) + '"' : '');
+}
+
 function renderChannelsFromConfig() {
   const channels = Array.isArray(appConfig.channels) && appConfig.channels.length
     ? appConfig.channels
@@ -543,7 +558,7 @@ function renderChannelsFromConfig() {
         <div class="section-title">${grp}</div>
         <div class="${gridCls}">
           ${list.map(ch => `
-            <a href="${ch.link || '#'}" class="channel-card"${ch.streamUrl ? ` data-stream="${encodeURIComponent(ch.streamUrl)}" data-title="${encodeURIComponent(ch.name || '')}"` : ''}>
+            <a href="${ch.link || '#'}" class="channel-card"${srvAttrs(serversOf(ch), ch.name)}>
               <img class="channel-img" src="${ch.img || ''}" alt="${ch.name}">
               <div class="channel-name">${ch.name}</div>
             </a>
@@ -918,7 +933,7 @@ const logo = (u, alt) => u ? `<span class="team-crest"><img src="${u}" alt="${al
 
 function renderMatches(list) {
   document.getElementById('matchesTrack').innerHTML = list.map(m => `
-<a href="${m.link}" class="match-card" data-start="${m.start}" data-end="${m.start + 9e6}" data-state="${m.state}" data-hs="${m.hs}" data-as="${m.as}" data-min="${m.min}"${m.opts ? ` data-opts="${encodeURIComponent(JSON.stringify(m.opts))}"` : ''}${m.stream ? ` data-stream="${encodeURIComponent(m.stream)}" data-title="${encodeURIComponent(m.home + ' × ' + m.away)}"` : ''}>
+<a href="${m.link}" class="match-card" data-start="${m.start}" data-end="${m.start + 9e6}" data-state="${m.state}" data-hs="${m.hs}" data-as="${m.as}" data-min="${m.min}"${m.opts ? ` data-opts="${encodeURIComponent(JSON.stringify(m.opts))}"` : ''}${m.stream ? ` data-stream="${encodeURIComponent(m.stream)}" data-title="${encodeURIComponent(m.home + ' × ' + m.away)}"${m.servers && m.servers.length > 1 ? ` data-servers="${encodeURIComponent(JSON.stringify(m.servers))}"` : ''}` : ''}>
 <img class="match-bg-image" src="${MATCH_BG}" alt="">
 <div class="match-bg-overlay"></div>
 <div class="match-league">${m.league}</div>
@@ -1057,10 +1072,10 @@ function withAdminChannel(m) {
     const chans = Array.isArray(appConfig.channels) ? appConfig.channels : [];
     const opts = list.map(x => {
       const ch = x && chans.find(c => c && c.id === x.channelId);
-      return ch && (ch.link || ch.streamUrl) ? { name: ch.name, link: ch.link || '#', img: ch.img || '', note: x.note || '', stream: ch.streamUrl || '' } : null;
+      var sv = serversOf(ch); return ch && (ch.link || sv.length) ? { name: ch.name, link: ch.link || '#', img: ch.img || '', note: x.note || '', stream: sv.length ? sv[0].url : '', servers: sv } : null;
     }).filter(Boolean);
     if (!opts.length) return m;
-    if (opts.length === 1) return Object.assign({}, m, { channel: opts[0].name || m.channel, link: opts[0].link, stream: opts[0].stream });
+    if (opts.length === 1) return Object.assign({}, m, { channel: opts[0].name || m.channel, link: opts[0].link, stream: opts[0].stream, servers: opts[0].servers });
     return Object.assign({}, m, { channel: '📺 ' + (opts.length === 2 ? 'قناتين' : opts.length + ' قنوات'), link: '#pick', opts: opts });
   } catch (e) { return m; }
 }
@@ -1336,7 +1351,7 @@ initMatches();
     sub.textContent = t.length > 1 ? t[0].textContent + ' × ' + t[1].textContent : '';
     list.innerHTML = opts.map(function (o) {
       var q = /ضعيف/.test(o.note) ? 'weak' : /قوي/.test(o.note) ? 'strong' : '';
-      return '<a class="pk-row" href="' + esc(o.link) + '"' + (o.stream ? ' data-stream="' + encodeURIComponent(o.stream) + '" data-title="' + encodeURIComponent(o.name) + '"' : '') + '>' + (o.img ? '<img src="' + esc(o.img) + '" alt="">' : '') +
+      return '<a class="pk-row" href="' + esc(o.link) + '"' + (o.stream ? ' data-stream="' + encodeURIComponent(o.stream) + '" data-title="' + encodeURIComponent(o.name) + '"' + (o.servers && o.servers.length > 1 ? ' data-servers="' + encodeURIComponent(JSON.stringify(o.servers)) + '"' : '') : '') + '>' + (o.img ? '<img src="' + esc(o.img) + '" alt="">' : '') +
         '<span class="pk-name">' + esc(o.name) + '</span>' + (o.note ? '<span class="pk-tag ' + q + '">' + esc(o.note) + '</span>' : '') +
         '<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></a>';
     }).join('');
@@ -1358,8 +1373,10 @@ initMatches();
     e.preventDefault();
     if (!a.hasAttribute('data-stream')) return msg('هذه القناة غير جاهزة بعد');
     var url = decodeURIComponent(a.getAttribute('data-stream')), title = decodeURIComponent(a.getAttribute('data-title') || '');
-    var N = window.SiragNative;
-    if (N && a.hasAttribute('data-vod') && N.playVod) N.playVod(url, title);
+    var N = window.SiragNative, sv = null;
+    if (a.hasAttribute('data-servers')) { try { sv = JSON.parse(decodeURIComponent(a.getAttribute('data-servers'))); } catch (x) {} }
+    if (N && sv && sv.length > 1 && N.playServers) N.playServers(JSON.stringify(sv), title);
+    else if (N && a.hasAttribute('data-vod') && N.playVod) N.playVod(url, title);
     else if (N && N.play) N.play(url, title);
     else msg('افتح تطبيق SIRAG TV الرسمي لمشاهدة القنوات');
   }, true);
